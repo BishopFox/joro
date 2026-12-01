@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import Button from './ui/Button'
 
 interface Props {
   children: ReactNode
@@ -36,18 +37,12 @@ export default class ErrorBoundary extends Component<Props, State> {
             {this.state.error.message || 'An unexpected error occurred rendering this view.'}
           </span>
           <div className="flex gap-2">
-            <button
-              onClick={this.reset}
-              className="px-3 py-1.5 bg-surface-input text-content-primary text-xs font-medium rounded border border-border hover:bg-surface-hover"
-            >
+            <Button variant="ghost" onClick={this.reset}>
               Try again
-            </button>
-            <button
-              onClick={() => window.location.reload()}
-              className="px-3 py-1.5 bg-accent-secondary text-black text-xs font-medium rounded hover:bg-accent-secondary-hover"
-            >
+            </Button>
+            <Button variant="secondary" onClick={() => window.location.reload()}>
               Reload
-            </button>
+            </Button>
           </div>
         </div>
       )

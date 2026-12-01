@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { api } from '../lib/api'
 import { onSliverEvent, onMythicEvent, onPluginEvent } from '../lib/ws'
 import DynamicConfigForm from '../components/DynamicConfigForm'
+import Button from '../components/ui/Button'
 import { useExecutorStore, type OutputLine } from '../stores/executorStore'
 import { redactNow } from '../stores/streamerStore'
 import { Redacted } from '../components/Redacted'
@@ -573,13 +574,14 @@ export default function Executor() {
                         Upload
                         <input type="file" accept=".json,.cfg" onChange={handleConfigFile} className="hidden" />
                       </label>
-                      <button
+                      <Button
+                        variant="forward"
                         onClick={connectSliver}
+                        loading={connecting}
                         disabled={connecting || !configText.trim()}
-                        className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
                       >
                         {connecting ? 'Connecting...' : 'Connect'}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -593,12 +595,9 @@ export default function Executor() {
                   </span>
                 )}
                 <div className="flex-1" />
-                <button
-                  onClick={disconnectSliver}
-                  className="px-3 py-1.5 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary text-xs font-semibold"
-                >
+                <Button variant="destructive" onClick={disconnectSliver}>
                   Disconnect
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -649,13 +648,14 @@ export default function Executor() {
                   <p className="text-xs text-content-secondary flex-1">
                     Tested against {MYTHIC_SUPPORTED_VERSION}. Older/newer GraphQL schemas may differ.
                   </p>
-                  <button
+                  <Button
+                    variant="forward"
                     onClick={connectMythic}
+                    loading={connecting}
                     disabled={connecting || !mythicUrl.trim() || (!mythicApiToken.trim() && (!mythicUsername.trim() || !mythicPassword))}
-                    className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
                   >
                     {connecting ? 'Connecting...' : 'Connect'}
-                  </button>
+                  </Button>
                 </div>
               </>
             ) : (
@@ -667,12 +667,9 @@ export default function Executor() {
                   </span>
                 )}
                 <div className="flex-1" />
-                <button
-                  onClick={disconnectMythic}
-                  className="px-3 py-1.5 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary text-xs font-semibold"
-                >
+                <Button variant="destructive" onClick={disconnectMythic}>
                   Disconnect
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -757,13 +754,9 @@ export default function Executor() {
           placeholder={execMode === 'sliver' || execMode === 'mythic' ? 'help' : 'whoami'}
           className="flex-1 bg-surface-input text-xs px-3 py-1.5 rounded-sm border border-border disabled:opacity-50 font-mono"
         />
-        <button
-          type="submit"
-          disabled={!canRun}
-          className="px-4 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold disabled:opacity-50"
-        >
+        <Button type="submit" variant="secondary" loading={running} disabled={!canRun}>
           {running ? 'Running...' : 'Run'}
-        </button>
+        </Button>
       </form>
     </div>
   )

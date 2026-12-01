@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ChevronDown } from 'lucide-react'
+import Button from '../components/ui/Button'
 import { copyText } from '../lib/clipboard'
 
 type Encoding = 'url' | 'base64' | 'hex' | 'html'
@@ -297,12 +298,9 @@ export default function Transform() {
           <h2 className="text-sm font-semibold uppercase tracking-wide">
             Transform
           </h2>
-          <button
-            onClick={clear}
-            className="px-3 py-1 rounded-sm text-xs text-content-secondary hover:text-content-primary hover:bg-surface-hover"
-          >
+          <Button variant="subtle" size="sm" onClick={clear}>
             Clear
-          </button>
+          </Button>
         </div>
 
         <div className="flex flex-col flex-1 min-h-0">
@@ -335,20 +333,12 @@ export default function Transform() {
                       </option>
                     ))}
                   </select>
-                  <button
-                    onClick={() => transform(section.id, 'encode')}
-                    disabled={!section.text}
-                    className="px-3 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold disabled:opacity-50"
-                  >
+                  <Button variant="secondary" onClick={() => transform(section.id, 'encode')} disabled={!section.text}>
                     Encode
-                  </button>
-                  <button
-                    onClick={() => transform(section.id, 'decode')}
-                    disabled={!section.text}
-                    className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
-                  >
+                  </Button>
+                  <Button variant="forward" onClick={() => transform(section.id, 'decode')} disabled={!section.text}>
                     Decode
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -392,12 +382,9 @@ export default function Transform() {
                     </div>
                   </div>
                 ))}
-                <button
-                  onClick={copyAll}
-                  className="w-full mt-1 px-3 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold"
-                >
+                <Button variant="secondary" className="w-full mt-1" onClick={copyAll}>
                   {copied === 'all' ? 'Copied All' : 'Copy All'}
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -409,12 +396,9 @@ export default function Transform() {
             <h2 className="text-sm font-semibold uppercase tracking-wide">
               JWT
             </h2>
-            <button
-              onClick={() => { setJwtInput(''); setJwtHeader(''); setJwtPayload(''); setJwtError(null) }}
-              className="px-3 py-1 rounded-sm text-xs text-content-secondary hover:text-content-primary hover:bg-surface-hover"
-            >
+            <Button variant="subtle" size="sm" onClick={() => { setJwtInput(''); setJwtHeader(''); setJwtPayload(''); setJwtError(null) }}>
               Clear
-            </button>
+            </Button>
           </div>
           <div className="bg-surface-card border border-border rounded p-3 flex-1 flex flex-col min-h-0">
             <textarea
@@ -444,27 +428,15 @@ export default function Transform() {
               className="w-full bg-surface-input text-content-primary text-sm font-mono rounded p-2 border border-border placeholder:text-content-muted resize-y focus:outline-hidden focus:border-accent-secondary flex-1"
             />
             <div className="flex gap-2 mt-2">
-              <button
-                onClick={jwtDecode}
-                disabled={!jwtInput.trim()}
-                className="px-3 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold disabled:opacity-50"
-              >
+              <Button variant="secondary" onClick={jwtDecode} disabled={!jwtInput.trim()}>
                 Decode
-              </button>
-              <button
-                onClick={jwtEncode}
-                disabled={!jwtHeader.trim() && !jwtPayload.trim()}
-                className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
-              >
+              </Button>
+              <Button variant="forward" onClick={jwtEncode} disabled={!jwtHeader.trim() && !jwtPayload.trim()}>
                 Encode
-              </button>
-              <button
-                onClick={jwtAlgNone}
-                disabled={!jwtPayload.trim()}
-                className="px-3 py-1.5 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-white text-xs font-semibold disabled:opacity-50"
-              >
+              </Button>
+              <Button variant="destructive" onClick={jwtAlgNone} disabled={!jwtPayload.trim()}>
                 alg:none
-              </button>
+              </Button>
             </div>
           </div>
         </div>

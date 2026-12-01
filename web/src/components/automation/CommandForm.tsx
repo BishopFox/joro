@@ -11,6 +11,7 @@ import {
   INPUT_TOKEN,
 } from '../../lib/cmdline'
 import { useRedact } from '../../stores/streamerStore'
+import Button from '../ui/Button'
 
 const inputCls = 'bg-surface-input text-xs px-2 py-1 rounded-sm border border-border w-full'
 
@@ -307,13 +308,15 @@ function CommandBox({
           <div className="mt-1">
             <p className="text-[10px] text-semantic-error leading-snug">{error.error}</p>
             {fix && (
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-1"
+                icon={<Wand2 size={11} strokeWidth={2} aria-hidden="true" />}
                 onClick={() => write(fix)}
-                className="mt-1 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary"
               >
-                <Wand2 size={11} strokeWidth={2} aria-hidden="true" />
                 Rewrite as <code className="font-mono">{fix}</code>
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -608,13 +611,14 @@ function RowsEditor({
               </button>
             </div>
           ))}
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Plus size={11} strokeWidth={2.4} aria-hidden="true" />}
             onClick={() => patch({ args: [...args, ''] })}
-            className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary"
           >
-            <Plus size={11} strokeWidth={2.4} aria-hidden="true" />
             Add argument
-          </button>
+          </Button>
         </div>
 
         {mustUseRows && (
@@ -887,13 +891,14 @@ function PairRows({
           </button>
         </div>
       ))}
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={<Plus size={11} strokeWidth={2.4} aria-hidden="true" />}
         onClick={() => write([...rows, ['', '']])}
-        className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary"
       >
-        <Plus size={11} strokeWidth={2.4} aria-hidden="true" />
         Add
-      </button>
+      </Button>
     </div>
   )
 }

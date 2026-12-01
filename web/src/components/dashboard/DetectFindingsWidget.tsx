@@ -70,7 +70,7 @@ export default function DetectFindingsWidget() {
         ) : recent.length === 0 ? (
           <EmptyPanelBody>No findings yet</EmptyPanelBody>
         ) : (
-          <table className="w-full text-xs">
+          <table className="w-full text-xs font-mono">
             <tbody>
               {recent.map((f) => (
                 <tr

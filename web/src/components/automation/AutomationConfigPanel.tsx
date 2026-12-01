@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
 import { api, type AutomationToken } from '../../lib/api'
 import { useAutomationStore } from '../../stores/automationStore'
+import Button from '../ui/Button'
 import { useToastStore } from '../../stores/toastStore'
 import { Redacted } from '../Redacted'
 import { useRedact } from '../../stores/streamerStore'
@@ -93,13 +94,14 @@ export default function AutomationConfigPanel({
     <div className="flex-1 overflow-auto p-5 space-y-5">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold uppercase tracking-wide">Tokens</h2>
-        <button
+        <Button
+          variant="forward"
+          size="sm"
+          icon={<Plus size={13} strokeWidth={2.4} aria-hidden="true" />}
           onClick={onNewToken}
-          className="bg-accent-tertiary text-black text-xs font-semibold px-2.5 py-1 rounded-sm inline-flex items-center gap-1.5"
         >
-          <Plus size={13} strokeWidth={2.4} aria-hidden="true" />
           New token
-        </button>
+        </Button>
       </div>
 
       {/* MCP listener */}

@@ -3,7 +3,7 @@ import CodeMirror from '@uiw/react-codemirror'
 import { ReactFlowProvider } from '@xyflow/react'
 import { EditorView } from '@codemirror/view'
 import { javascript } from '@codemirror/lang-javascript'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { cmTheme } from '../../lib/cmTheme'
 import {
   api,
   type AutomationKind,
@@ -13,6 +13,7 @@ import {
   type ScriptRun,
 } from '../../lib/api'
 import { compile } from '../../lib/flowCompile'
+import Button from '../ui/Button'
 import {
   NODE_SPECS,
   findNode as findFlowNode,
@@ -624,7 +625,7 @@ export default function ScriptEditor({
                 <div className="absolute inset-0 overflow-hidden">
                   <CodeMirror
                     value={effectiveSource}
-                    theme={oneDark}
+                    theme={cmTheme}
                     height="100%"
                     // Read-only while a canvas owns the body: two ways to write one program
                     // would leave the operator guessing which one Save used.
@@ -716,13 +717,15 @@ export default function ScriptEditor({
                   too, not only from the code half. */}
               {!isCommand && graph && (
                 <div className="border-t border-border pt-3">
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full"
                     onClick={() => setConfirmDetach(true)}
-                    className="w-full text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary"
                     title="Drop the canvas and keep the code it produced, to edit by hand"
                   >
                     Detach canvas
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>

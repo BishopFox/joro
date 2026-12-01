@@ -221,6 +221,8 @@ interface DashboardLayoutState {
   layout: DashboardLayout
   setPreset: (mode: LayoutMode, preset: PresetId) => void
   setSlot: (mode: LayoutMode, slot: string, widget: string) => void
+  /** Exchanges the widgets in two slots — the write behind drag-to-rearrange. */
+  swapSlots: (mode: LayoutMode, a: string, b: string) => void
   setBarHeight: (h: number) => void
   resetMode: (mode: LayoutMode) => void
   /** Applies a layout loaded from a User Config. Sanitized like storage. */
@@ -264,6 +266,18 @@ export const useDashboardLayoutStore = create<DashboardLayoutState>((set, get) =
     const layout = {
       ...current,
       [mode]: { ...current[mode], slots: { ...current[mode].slots, [slot]: widget } },
+    }
+    persist(layout)
+    set({ layout })
+  },
+
+  swapSlots: (mode, a, b) => {
+    if (a === b) return
+    const current = get().layout
+    const slots = current[mode].slots
+    const layout = {
+      ...current,
+      [mode]: { ...current[mode], slots: { ...slots, [a]: slots[b] ?? NO_WIDGET, [b]: slots[a] ?? NO_WIDGET } },
     }
     persist(layout)
     set({ layout })

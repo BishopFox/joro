@@ -31,9 +31,38 @@ button, a, select, input {
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease;
 }
 
+:root {
+  /* Hybrid type families, also exposed as vars for non-Tailwind consumers (e.g. the
+     theme-aware CodeMirror theme). Mirror tailwind.config.js fontFamily. */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  /* Interface density. The rem-based type scale breathes through this one multiplier;
+     densityStore (and main.tsx, pre-paint) set it. 1 = the 16px comfortable baseline. */
+  --font-scale: 1;
+}
+
+/* Scaling the root font size scales every rem unit — the whole type scale at once.
+   Honor the operator's reduced-motion choice by never transitioning the reflow. */
+html {
+  font-size: calc(16px * var(--font-scale));
+}
+
+/* The app's base voice is sans — the chrome (nav, labels, headings, controls, copy).
+   Data regions re-anchor monospace on their own container: tables (.font-data /
+   font-mono), the CodeMirror editors (pinned below), payload/value chips, and the
+   per-widget data bodies. The seam between a sans label and a mono value is the
+   point — it separates "what this is" from "the captured thing". */
 body {
-  @apply bg-surface-body text-content-primary font-mono;
+  @apply bg-surface-body text-content-primary font-sans;
   margin: 0;
+}
+
+/* Data surfaces (tables, editors, payload views) stay monospace with aligned figures even
+   after body switches to sans in the Phase 3 rollout. */
+.font-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 ::selection {
@@ -53,6 +82,14 @@ div:has(> .cm-editor) {
 }
 .cm-editor .cm-scroller {
   overflow: auto !important;
+  /* The editor content size: the `code` type-scale token (13px at the comfortable
+     baseline), in rem so it scales with the density toggle. Without this the content
+     inherits the 16px root, rendering request/response bodies larger than the rest of
+     the UI. Set on .cm-scroller so .cm-content inherits it rather than the root. */
+  font-size: 0.8125rem;
+  /* Raw bytes are a specimen — always monospace, independent of the sans body, and on
+     the same JetBrains stack as the rest of the data surfaces. */
+  font-family: var(--font-mono) !important;
 }
 .cm-editor .cm-gutters {
   background-color: var(--color-surface-card) !important;
@@ -208,6 +245,9 @@ div:has(> .cm-editor) {
    monospace stack leaves between adjacent block glyphs, so the run reads as one
    bar rather than a picket fence. */
 .joro-redacted {
+  /* Kept monospace regardless of the surrounding chrome font: the U+2588 run must
+     stay full-width block glyphs so the bar reads solid, not a picket fence. */
+  font-family: var(--font-mono);
   background-color: var(--color-redaction);
   color: var(--color-redaction);
   border-radius: 2px;

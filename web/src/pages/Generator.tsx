@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { b64DecodeLatin1 as b64Decode } from '../lib/bytes'
+import Button from '../components/ui/Button'
 import { api } from '../lib/api'
 import { copyText } from '../lib/clipboard'
 import { Redacted } from '../components/Redacted'
 
-function b64Decode(s: string) { try { return atob(s) } catch { return s } }
 
 type Format = 'php' | 'asp' | 'aspx' | 'ashx' | 'jsp' | 'cfm'
 type Mode = 'webshell' | 'dropper'
@@ -105,13 +106,15 @@ export default function Generator() {
             {f}
           </button>
         ))}
-        <button
+        <Button
+          variant="forward"
+          className="ml-auto"
           onClick={generate}
+          loading={loading}
           disabled={loading || !canGenerate}
-          className="ml-auto px-4 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
         >
           {loading ? 'Generating...' : 'Generate'}
-        </button>
+        </Button>
       </div>
 
       {/* Dropper-specific inputs */}

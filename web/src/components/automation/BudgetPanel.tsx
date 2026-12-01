@@ -10,6 +10,7 @@ import type {
 } from '../../lib/api'
 import { useAutomationStore } from '../../stores/automationStore'
 import { useToastStore } from '../../stores/toastStore'
+import Button from '../ui/Button'
 
 const inputCls = 'bg-surface-input text-xs px-2 py-1 rounded-sm border border-border w-24 text-right'
 
@@ -293,23 +294,25 @@ export default function BudgetPanel({
           </p>
         </div>
         <div className="ml-auto flex items-center gap-1.5 shrink-0">
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<RotateCcw size={11} strokeWidth={2} aria-hidden="true" />}
             onClick={clear}
             disabled={busy}
-            className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary disabled:opacity-40"
             title="Clear every field back to Joro's own numbers"
           >
-            <RotateCcw size={11} strokeWidth={2} aria-hidden="true" />
             Defaults
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Save size={11} strokeWidth={2.2} aria-hidden="true" />}
             onClick={save}
             disabled={busy || !dirty}
-            className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-40"
           >
-            <Save size={11} strokeWidth={2.2} aria-hidden="true" />
             Save
-          </button>
+          </Button>
         </div>
       </div>
 

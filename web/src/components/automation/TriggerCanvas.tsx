@@ -22,6 +22,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { Filter, LayoutGrid, Play, Plus, Trash2, X, Zap } from 'lucide-react'
 import type { TriggerFieldSpec, TriggerGraph, TriggerNode, TriggerNodeType } from '../../lib/api'
+import Button from '../ui/Button'
 import {
   ADDABLE,
   NODE_LABEL,
@@ -271,24 +272,26 @@ function Canvas({
           <div className="text-[10px] uppercase tracking-wide text-content-muted mb-1">Add</div>
           <div className="flex flex-wrap gap-1">
             {ADDABLE.map((t) => (
-              <button
+              <Button
                 key={t}
+                variant="ghost"
+                size="sm"
+                icon={<Plus size={10} strokeWidth={2.4} aria-hidden="true" />}
                 onClick={() => add(t)}
                 disabled={t === 'condition' && fields.length === 0}
-                className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary disabled:opacity-40"
               >
-                <Plus size={10} strokeWidth={2.4} aria-hidden="true" />
                 {NODE_LABEL[t]}
-              </button>
+              </Button>
             ))}
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<LayoutGrid size={10} strokeWidth={2.4} aria-hidden="true" />}
               onClick={() => onChange(tidy(graph))}
-              className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary"
               title="Lay the graph out again"
             >
-              <LayoutGrid size={10} strokeWidth={2.4} aria-hidden="true" />
               Tidy
-            </button>
+            </Button>
           </div>
         </div>
 

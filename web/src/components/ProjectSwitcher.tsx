@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 import { useNavigate } from 'react-router'
 import { useProjectStore } from '../stores/projectStore'
 import { useToastStore } from '../stores/toastStore'
@@ -25,6 +27,7 @@ export default function ProjectSwitcher() {
   const [creating, setCreating] = useState(false)
   // pending holds a switch awaiting a save/discard decision (autoSave off or scratch).
   const [pending, setPending] = useState<{ name: string; scratch: boolean } | null>(null)
+  const switchTitleId = useId()
   const [scratchName, setScratchName] = useState('')
   const [err, setErr] = useState('')
   const rootRef = useRef<HTMLDivElement>(null)
@@ -192,9 +195,9 @@ export default function ProjectSwitcher() {
       )}
 
       {pending && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={() => setPending(null)}>
-          <div className="bg-surface-card border border-border rounded p-4 w-80 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-sm font-semibold text-content-primary">
+        <ModalShell onClose={() => setPending(null)} zIndexClass="z-[60]" widthClass="max-w-xs" labelledBy={switchTitleId}>
+          <div className="p-4 space-y-3">
+            <h3 id={switchTitleId} className="text-sm font-semibold text-content-primary">
               Switch to <Redacted value={pending.name} kind="identity" />
             </h3>
             {pending.scratch ? (
@@ -212,17 +215,17 @@ export default function ProjectSwitcher() {
                 />
                 {err && <p className="text-semantic-error text-xs">{err}</p>}
                 <div className="flex justify-end gap-2 pt-1">
-                  <button onClick={() => setPending(null)} className="px-3 py-1.5 rounded-sm text-xs text-content-secondary hover:text-content-primary">Cancel</button>
-                  <button onClick={() => doSwitch(pending.name)} className="px-3 py-1.5 rounded-sm text-xs bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary font-semibold">Discard &amp; switch</button>
-                  <button
+                  <Button variant="subtle" onClick={() => setPending(null)}>Cancel</Button>
+                  <Button variant="destructive" onClick={() => doSwitch(pending.name)}>Discard &amp; switch</Button>
+                  <Button
+                    variant="secondary"
                     onClick={() => {
                       if (!scratchName.trim()) { setErr('Enter a name or choose Discard'); return }
                       doSwitch(pending.name, { saveScratchAs: scratchName.trim() })
                     }}
-                    className="px-3 py-1.5 rounded-sm text-xs bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold"
                   >
                     Save &amp; switch
-                  </button>
+                  </Button>
                 </div>
               </>
             ) : (
@@ -232,14 +235,14 @@ export default function ProjectSwitcher() {
                   your changes before switching?
                 </p>
                 <div className="flex justify-end gap-2 pt-1">
-                  <button onClick={() => setPending(null)} className="px-3 py-1.5 rounded-sm text-xs text-content-secondary hover:text-content-primary">Cancel</button>
-                  <button onClick={() => doSwitch(pending.name, { action: 'discard' })} className="px-3 py-1.5 rounded-sm text-xs bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary font-semibold">Discard &amp; switch</button>
-                  <button onClick={() => doSwitch(pending.name, { action: 'save' })} className="px-3 py-1.5 rounded-sm text-xs bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold">Save &amp; switch</button>
+                  <Button variant="subtle" onClick={() => setPending(null)}>Cancel</Button>
+                  <Button variant="destructive" onClick={() => doSwitch(pending.name, { action: 'discard' })}>Discard &amp; switch</Button>
+                  <Button variant="secondary" onClick={() => doSwitch(pending.name, { action: 'save' })}>Save &amp; switch</Button>
                 </div>
               </>
             )}
           </div>
-        </div>
+        </ModalShell>
       )}
     </div>
   )

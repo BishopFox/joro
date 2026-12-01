@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { redactNow } from '../stores/streamerStore'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 
 type Props = {
   active: string
@@ -14,6 +16,7 @@ type Props = {
 // outgoing session (auto-saved projects need no prompt; an auto-save-off project
 // or an unnamed scratch session offers save/discard).
 export default function NewProjectModal({ active, activeAutoSave, onClose, onCreateCurrent, onCreateEmpty }: Props) {
+  const titleId = useId()
   const [name, setName] = useState('')
   const [mode, setMode] = useState<'current' | 'empty'>('current')
   const [outgoing, setOutgoing] = useState<'save' | 'discard'>('save')
@@ -44,9 +47,9 @@ export default function NewProjectModal({ active, activeAutoSave, onClose, onCre
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={onClose}>
-      <div className="bg-surface-card border border-border rounded p-4 w-96 space-y-3" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-sm font-semibold text-content-primary">New project</h3>
+    <ModalShell onClose={onClose} zIndexClass="z-[60]" widthClass="max-w-sm" labelledBy={titleId}>
+      <div className="p-4 space-y-3">
+        <h3 id={titleId} className="text-sm font-semibold text-content-primary">New project</h3>
 
         <input
           autoFocus
@@ -107,10 +110,10 @@ export default function NewProjectModal({ active, activeAutoSave, onClose, onCre
         {err && <p className="text-semantic-error text-xs">{err}</p>}
 
         <div className="flex justify-end gap-2 pt-1">
-          <button onClick={onClose} className="px-3 py-1.5 rounded-sm text-xs text-content-secondary hover:text-content-primary">Cancel</button>
-          <button onClick={submit} className="px-3 py-1.5 rounded-sm text-xs bg-accent-tertiary hover:bg-accent-tertiary-hover text-black font-semibold">Create</button>
+          <Button variant="subtle" onClick={onClose}>Cancel</Button>
+          <Button variant="forward" onClick={submit}>Create</Button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   )
 }

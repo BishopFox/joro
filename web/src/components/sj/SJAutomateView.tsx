@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Play, Square, AlertTriangle } from 'lucide-react'
+import Button from '../ui/Button'
 import { api } from '../../lib/api'
 import { useSJStore, resolveScope, type SJTab } from '../../stores/sjStore'
 import SJScopePicker, { scopeLabel } from './SJScopePicker'
@@ -128,20 +129,13 @@ export default function SJAutomateView({ tab }: { tab: SJTab }) {
         </label>
         <div className="ml-auto flex items-center gap-1">
           {run?.status === 'running' ? (
-            <button
-              onClick={() => void api.sjStopRun(run.id).catch(() => {})}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-semantic-error-bg text-content-primary text-[11px]"
-            >
-              <Square size={10} /> Stop
-            </button>
+            <Button variant="destructive" size="sm" icon={<Square size={10} />} onClick={() => void api.sjStopRun(run.id).catch(() => {})}>
+              Stop
+            </Button>
           ) : (
-            <button
-              onClick={() => void start()}
-              disabled={!tab.host}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-accent-tertiary text-black text-[11px] font-semibold disabled:opacity-50"
-            >
-              <Play size={10} /> Start scan
-            </button>
+            <Button variant="forward" size="sm" icon={<Play size={10} />} onClick={() => void start()} disabled={!tab.host}>
+              Start scan
+            </Button>
           )}
         </div>
       </div>
@@ -195,7 +189,7 @@ export default function SJAutomateView({ tab }: { tab: SJTab }) {
 
       <div ref={split.containerRef} className="flex flex-1 min-h-0">
         <div style={{ flex: run?.selectedIndex != null ? split.fraction : 1 }} className="min-w-0 overflow-auto">
-          <table className="w-full text-[11px]">
+          <table className="w-full text-[11px] font-mono">
             <thead className="sticky top-0 bg-surface-card z-10">
               <tr className="text-content-muted text-left">
                 <th className="px-2 py-1 font-normal w-16">Method</th>

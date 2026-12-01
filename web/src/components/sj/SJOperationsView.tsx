@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import CodeMirror from '@uiw/react-codemirror'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { cmTheme } from '../../lib/cmTheme'
 import { ChevronRight, Send, RotateCcw, AlertTriangle } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useSJStore, makeDraft, type SJTab, type SJDraft } from '../../stores/sjStore'
 import type { SJOperation, SJParam } from '../../lib/sjTypes'
-import { useResizable } from '../../lib/useResizable'
+import SplitPane from '../ui/SplitPane'
+import Button from '../ui/Button'
 import { b64DecodeUTF8 as b64Decode, b64EncodeUTF8 as b64Encode } from '../../lib/bytes'
 import { methodClass, triagePill, formatSize } from '../../lib/sjStatus'
 import { ResponseRender, usePrettyJson } from '../ResponseRender'
@@ -24,8 +25,6 @@ export default function SJOperationsView({ tab }: { tab: SJTab }) {
   const store = useSJStore()
   const navigate = useNavigate()
   const addToast = useToastStore((s) => s.addToast)
-  const hSplit = useResizable('horizontal', 0.22)
-  const vSplit = useResizable('horizontal', 0.56)
   const [prettyJson, setPrettyJson] = usePrettyJson()
   const [respTab, setRespTab] = useState<'render' | 'raw'>('render')
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
@@ -206,9 +205,15 @@ export default function SJOperationsView({ tab }: { tab: SJTab }) {
       : '')
 
   return (
-    <div ref={hSplit.containerRef} className="flex flex-1 min-h-0">
-      {/* Operation tree */}
-      <div style={{ flex: hSplit.fraction }} className="min-w-0 flex flex-col border-r border-border">
+    <>
+      <SplitPane
+        direction="horizontal"
+        className="flex-1 min-h-0"
+        persistId="sj-ops-main"
+        defaultFraction={0.22}
+        firstClassName="border-r border-border"
+        first={
+          <>
         <div className="p-1.5 border-b border-border shrink-0 space-y-1.5">
           <input
             value={tab.opFilter}
@@ -305,18 +310,21 @@ export default function SJOperationsView({ tab }: { tab: SJTab }) {
             )
           })}
         </div>
-      </div>
-
-      <div className="drag-handle-h" {...hSplit.handleProps} />
-
-      {/* Request + response */}
-      {!op ? (
-        <div className="flex-1 flex items-center justify-center text-[11px] text-content-muted">
-          Select an operation.
-        </div>
-      ) : (
-        <div ref={vSplit.containerRef} className="flex flex-1 min-w-0">
-          <div style={{ flex: vSplit.fraction }} className="min-w-0 flex flex-col">
+          </>
+        }
+        second={
+          !op ? (
+            <div className="flex-1 flex items-center justify-center text-[11px] text-content-muted">
+              Select an operation.
+            </div>
+          ) : (
+            <SplitPane
+              direction="horizontal"
+              className="flex flex-1 min-w-0"
+              persistId="sj-ops-detail"
+              defaultFraction={0.56}
+              first={
+                <>
             <div className="px-2 py-1.5 border-b border-border shrink-0">
               <div className="flex items-center gap-2">
                 <span className={`font-bold text-xs ${methodClass(op.method)}`}>{op.method}</span>
@@ -336,14 +344,16 @@ export default function SJOperationsView({ tab }: { tab: SJTab }) {
                       ))}
                     </select>
                   )}
-                  <button
+                  <Button
+                    variant="forward"
+                    size="sm"
+                    icon={<Send size={11} />}
                     onClick={() => void send()}
+                    loading={draft.sending}
                     disabled={draft.sending}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-accent-tertiary text-black text-[11px] font-semibold disabled:opacity-50"
                   >
-                    <Send size={11} />
                     {draft.sending ? 'Sending…' : 'Send'}
-                  </button>
+                  </Button>
                 </div>
               </div>
               {op.summary && <div className="text-[10px] text-content-muted truncate">{op.summary}</div>}
@@ -421,7 +431,7 @@ export default function SJOperationsView({ tab }: { tab: SJTab }) {
                   )}
                   <CodeMirror
                     value={draft.rawDirty ? draft.rawEdited : draft.rendered}
-                    theme={oneDark}
+                    theme={cmTheme}
                     height="100%"
                     basicSetup={{ lineNumbers: true, foldGutter: false }}
                     onChange={(v) => patchDraft({ rawDirty: true, rawEdited: v })}
@@ -430,11 +440,10 @@ export default function SJOperationsView({ tab }: { tab: SJTab }) {
                 </div>
               )}
             </div>
-          </div>
-
-          <div className="drag-handle-h" {...vSplit.handleProps} />
-
-          <div style={{ flex: 1 - vSplit.fraction }} className="min-w-0 flex flex-col">
+                </>
+              }
+              second={
+                <>
             <div className="flex items-center gap-1 px-2 py-1 border-b border-border shrink-0">
               <TabButton active={respTab === 'render'} onClick={() => setRespTab('render')}>
                 Render
@@ -491,12 +500,15 @@ export default function SJOperationsView({ tab }: { tab: SJTab }) {
                 Copy as curl
               </button>
             </div>
-          </div>
-        </div>
-      )}
+                </>
+              }
+            />
+          )
+        }
+      />
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
-    </div>
+    </>
   )
 }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, X } from 'lucide-react'
 import { api } from '../lib/api'
+import Button from '../components/ui/Button'
 import type { Note } from '../lib/api'
 import { Tooltip } from '../components/Tooltip'
 import ConfirmModal from '../components/ConfirmModal'
@@ -197,12 +198,9 @@ export default function Notes({ teamMode = false }: NotesProps) {
                 placeholder="Add host..."
                 className="flex-1 min-w-0 bg-surface-input text-content-primary text-xs px-2 py-1 rounded border border-border placeholder:text-content-muted focus:outline-hidden focus:border-accent-secondary"
               />
-              <button
-                onClick={addHost}
-                className="px-2 py-1 bg-accent-secondary text-black text-xs font-medium rounded hover:bg-accent-secondary-hover"
-              >
+              <Button variant="secondary" size="sm" onClick={addHost}>
                 +
-              </button>
+              </Button>
             </div>
           )}
           <div className="flex-1 overflow-y-auto">
@@ -273,18 +271,12 @@ export default function Notes({ teamMode = false }: NotesProps) {
                               className="w-full bg-surface-input text-content-primary text-xs px-2 py-1 rounded border border-border focus:outline-hidden focus:border-accent-secondary resize-y"
                             />
                             <div className="flex gap-2">
-                              <button
-                                onClick={() => saveEdit(n.id)}
-                                className="px-2 py-0.5 bg-accent-secondary text-black text-xs font-medium rounded hover:bg-accent-secondary-hover"
-                              >
+                              <Button variant="secondary" size="sm" onClick={() => saveEdit(n.id)}>
                                 Save
-                              </button>
-                              <button
-                                onClick={cancelEdit}
-                                className="px-2 py-0.5 text-content-secondary hover:text-content-primary text-xs"
-                              >
+                              </Button>
+                              <Button variant="subtle" size="sm" onClick={cancelEdit}>
                                 Cancel
-                              </button>
+                              </Button>
                             </div>
                           </div>
                         ) : (
@@ -324,12 +316,9 @@ export default function Notes({ teamMode = false }: NotesProps) {
                   placeholder="Add a note..."
                   className="flex-1 bg-surface-input text-content-primary text-xs px-2 py-1.5 rounded border border-border placeholder:text-content-muted focus:outline-hidden focus:border-accent-secondary"
                 />
-                <button
-                  onClick={addNote}
-                  className="px-3 py-1.5 bg-accent-secondary text-black text-xs font-medium rounded hover:bg-accent-secondary-hover"
-                >
+                <Button variant="secondary" onClick={addNote}>
                   Add
-                </button>
+                </Button>
               </div>
             </>
           )}

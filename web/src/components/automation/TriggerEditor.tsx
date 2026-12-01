@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FlaskConical, Save, Trash2, X } from 'lucide-react'
 import { api, type Trigger, type TriggerFieldSpec, type TriggerTest } from '../../lib/api'
 import { useToastStore } from '../../stores/toastStore'
+import Button from '../ui/Button'
 import TabButton from '../TabButton'
 import TriggerBuilder from './TriggerBuilder'
 import TriggerCanvas from './TriggerCanvas'
@@ -200,7 +201,9 @@ export default function TriggerEditor({
 
         <div className="flex items-center gap-1.5">
           {readOnly ? (
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setCreating(true)
                 setT({
@@ -212,29 +215,31 @@ export default function TriggerEditor({
                   graph: t.graph.nodes.length ? t.graph : { nodes: [], edges: [] },
                 })
               }}
-              className="text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary font-semibold"
+              className="font-semibold"
               title="Built-in triggers cannot be edited. Cloning makes an editable copy."
             >
               Clone to custom
-            </button>
+            </Button>
           ) : (
             <>
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<FlaskConical size={11} strokeWidth={2} aria-hidden="true" />}
                 onClick={runTest}
                 disabled={busy}
-                className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary disabled:opacity-50"
               >
-                <FlaskConical size={11} strokeWidth={2} aria-hidden="true" />
                 Test
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Save size={11} strokeWidth={2.4} aria-hidden="true" />}
                 onClick={save}
                 disabled={busy || !t.name.trim()}
-                className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-50"
               >
-                <Save size={11} strokeWidth={2.4} aria-hidden="true" />
                 {creating ? 'Create' : 'Save'}
-              </button>
+              </Button>
               {!creating && (
                 <button
                   onClick={remove}

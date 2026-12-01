@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Copy, Check, AlertTriangle } from 'lucide-react'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 import { Redacted } from './Redacted'
 import { useStreamerStore } from '../stores/streamerStore'
 
@@ -19,6 +21,7 @@ type Props = {
  * is what the warning says, in those words.
  */
 export default function AutomationSecretModal({ secret, tokenName, endpoint, onClose }: Props) {
+  const titleId = useId()
   const [copied, setCopied] = useState('')
   // This value is shown once and never again, so a barred secret the operator
   // cannot read has to say out loud that copying is the only way to keep it.
@@ -43,9 +46,9 @@ export default function AutomationSecretModal({ secret, tokenName, endpoint, onC
   const btn = 'text-[11px] px-2 py-1 rounded-sm border border-border hover:bg-surface-hover inline-flex items-center gap-1.5'
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60">
-      <div className="bg-surface-card border border-border rounded p-4 w-[38rem] space-y-3">
-        <h3 className="text-sm font-semibold flex items-center gap-2">
+    <ModalShell onClose={onClose} zIndexClass="z-[70]" widthClass="max-w-[38rem]" closeOnBackdrop={false} labelledBy={titleId}>
+      <div className="p-4 space-y-3">
+        <h3 id={titleId} className="text-sm font-semibold flex items-center gap-2">
           <AlertTriangle size={15} strokeWidth={2} className="text-semantic-warning" aria-hidden="true" />
           Token for <Redacted value={tokenName} kind="identity" />
         </h3>
@@ -85,11 +88,11 @@ export default function AutomationSecretModal({ secret, tokenName, endpoint, onC
         </div>
 
         <div className="flex justify-end pt-1">
-          <button onClick={onClose} className="text-xs px-3 py-1 rounded-sm bg-accent-secondary text-black font-semibold">
+          <Button variant="secondary" size="sm" onClick={onClose}>
             I’ve saved it
-          </button>
+          </Button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   )
 }

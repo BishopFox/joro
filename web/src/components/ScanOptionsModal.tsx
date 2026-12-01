@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { api } from '../lib/api'
+import ModalShell from './ui/ModalShell'
 import { initiateScan } from '../lib/scanMenu'
 import { SEVERITY_OPTIONS } from '../lib/severity'
 import { useScanOptionsStore } from '../stores/scanOptionsStore'
 import MultiSelectDropdown from './MultiSelectDropdown'
+import Button from './ui/Button'
 
 interface RuleOpt {
   id: string
@@ -18,6 +20,7 @@ export default function ScanOptionsModal() {
   const open = useScanOptionsStore((s) => s.open)
   const target = useScanOptionsStore((s) => s.target)
   const close = useScanOptionsStore((s) => s.close)
+  const titleId = useId()
 
   const [rules, setRules] = useState<RuleOpt[]>([])
   const [selectedRules, setSelectedRules] = useState<string[]>([])
@@ -83,13 +86,10 @@ export default function ScanOptionsModal() {
   const templateSelected = selectedRules.includes('templatesig')
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={close}>
-      <div
-        className="bg-surface-card border border-border rounded p-4 w-[32rem] space-y-3"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalShell onClose={close} zIndexClass="z-[60]" widthClass="max-w-[32rem]" labelledBy={titleId}>
+      <div className="p-4 space-y-3">
         <div>
-          <h3 className="text-sm font-semibold text-content-primary">Scan with options</h3>
+          <h3 id={titleId} className="text-sm font-semibold text-content-primary">Scan with options</h3>
           <p className="text-[11px] text-content-muted mt-0.5 truncate">{target.label}</p>
         </div>
 
@@ -166,21 +166,19 @@ export default function ScanOptionsModal() {
         </div>
 
         <div className="flex justify-end gap-2 pt-1">
-          <button
-            onClick={close}
-            className="px-3 py-1.5 rounded-sm text-xs text-content-secondary hover:text-content-primary hover:bg-surface-input"
-          >
+          <Button variant="subtle" onClick={close}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
             onClick={start}
+            loading={starting}
             disabled={starting || selectedRules.length === 0}
-            className="px-3 py-1.5 rounded-sm text-xs bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {starting ? 'Starting…' : 'Start scan'}
-          </button>
+          </Button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   )
 }

@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { b64DecodeLatin1 as b64Decode } from '../lib/bytes'
 import { useLocation, useNavigate } from 'react-router'
-import { WrapText, Pilcrow, CornerDownRight, ChevronUp, ChevronDown, X, Settings } from 'lucide-react'
-import CodeMirror from '@uiw/react-codemirror'
+import Button from '../components/ui/Button'
+import { WrapText, Pilcrow, CornerDownRight, X, Settings } from 'lucide-react'
 import { EditorView, Decoration, DecorationSet, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view'
 import type { Range } from '@codemirror/state'
-import { oneDark } from '@codemirror/theme-one-dark'
 import { api } from '../lib/api'
-import { useResizable } from '../lib/useResizable'
+import SplitPane from '../components/ui/SplitPane'
+import RawView from '../components/ui/RawView'
+import ReqRespView from '../components/ui/ReqRespView'
+import DataTable, { type Column } from '../components/ui/DataTable'
 import { useFuzzStore, MAX_TABS, type FuzzSortColumn, type FilterType, type MatchFilterRule, type AttackMode } from '../stores/fuzzStore'
+import { useCompareStore } from '../stores/compareStore'
 import ContextMenu from '../components/ContextMenu'
 import { Tooltip } from '../components/Tooltip'
 import { getSelectionMenuItems } from '../lib/selectionMenu'
@@ -21,7 +25,6 @@ import PayloadSourcePanel from '../components/fuzz/PayloadSourcePanel'
 import { sourceCount, type WordlistCatalog } from '../lib/fuzzSources'
 
 function b64Encode(s: string) { try { return btoa(s) } catch { return s } }
-function b64Decode(s: string) { try { return atob(s) } catch { return s } }
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -190,6 +193,22 @@ export default function Fuzz() {
   ctxMenuCbRef.current = (x: number, y: number) => setCtxMenu({ x, y })
   const handleCloseCtxMenu = useCallback(() => setCtxMenu(null), [])
 
+  // Right-click menu on a result row, for pin-to-compare.
+  const [resultMenu, setResultMenu] = useState<{ x: number; y: number; index: number; label: string } | null>(null)
+
+  function pinResultForCompare(index: number, label: string) {
+    const campaignId = tab.campaignId
+    if (!campaignId) return
+    useCompareStore.getState().toggle({
+      id: `fuzz:${campaignId}:${index}`,
+      label,
+      resolve: async () => {
+        const d = await api.fuzzGetResult(campaignId, index)
+        return { request: d.reqRaw ? b64Decode(d.reqRaw) : '', response: d.respRaw ? b64Decode(d.respRaw) : '' }
+      },
+    })
+  }
+
   // Detail panel state
   const [wrapDetailReq, setWrapDetailReq] = useState(true)
   const [wrapDetailResp, setWrapDetailResp] = useState(true)
@@ -200,10 +219,6 @@ export default function Fuzz() {
     respTab === 'raw' || respTab === 'render' || respLenses.some((l) => l.id === respTab) ? respTab : 'raw'
   const [prettyJson, setPrettyJson] = usePrettyJson()
 
-  const vSplit = useResizable('vertical', 0.4)
-  const hSplit = useResizable('horizontal', 0.55)
-  const detailSplit = useResizable('horizontal', 0.5)
-  const detailHSplit = useResizable('horizontal', 0.5)
   const isRunning = tab.status === 'running'
 
   // Focus rename input
@@ -551,13 +566,6 @@ export default function Fuzz() {
     }
   }
 
-  const sortArrow = (col: FuzzSortColumn): ReactNode => {
-    if (tab.sortColumn !== col) return null
-    return tab.sortDir === 'asc'
-      ? <ChevronUp size={11} className="inline ml-0.5 align-[-1px]" />
-      : <ChevronDown size={11} className="inline ml-0.5 align-[-1px]" />
-  }
-
   const pct = tab.totalPayloads > 0 ? (tab.completedPayloads / tab.totalPayloads) * 100 : 0
 
   // Determine which wordlist panel to show
@@ -571,6 +579,43 @@ export default function Fuzz() {
   }
 
   const hasDetail = tab.selectedIndex !== null
+
+  // Results columns for the shared DataTable. Keys match FuzzSortColumn so a header click
+  // round-trips through toggleSort; cells keep the payload tooltip, error styling and badges.
+  const columns: Column<(typeof visibleResults)[number]>[] = [
+    { key: 'index', header: '#', width: 'w-12', sortable: true, cellClassName: 'text-content-muted text-right', cell: (r) => r.index },
+    {
+      key: 'payload',
+      header: 'Payload',
+      sortable: true,
+      cellClassName: 'text-content-primary truncate max-w-xs',
+      cell: (r) => (
+        <span title={payloadTooltip(r)}>
+          {r.error ? (
+            <span className="text-semantic-error">
+              {r.payload} <span className="text-[10px]">({r.error})</span>
+            </span>
+          ) : (
+            r.payload
+          )}
+        </span>
+      ),
+    },
+    { key: 'statusCode', header: 'Status', width: 'w-16', sortable: true, cell: (r) => <StatusBadge status={r.statusCode} /> },
+    { key: 'size', header: 'Size', width: 'w-16', align: 'right', sortable: true, cellClassName: 'text-content-secondary', cell: (r) => formatSize(r.size) },
+    { key: 'words', header: 'Words', width: 'w-16', align: 'right', sortable: true, cellClassName: 'text-content-secondary', cell: (r) => r.words },
+    { key: 'lines', header: 'Lines', width: 'w-16', align: 'right', sortable: true, cellClassName: 'text-content-secondary', cell: (r) => r.lines },
+    { key: 'durationMs', header: 'ms', width: 'w-16', align: 'right', sortable: true, cellClassName: 'text-content-secondary', cell: (r) => r.durationMs },
+  ]
+
+  const resultsEmpty =
+    tab.status !== 'running' ? (
+      <div className="px-2 py-8 text-center text-content-muted text-xs">
+        {tab.results.length === 0
+          ? 'No results yet. Configure a request with FUZZ keyword and start fuzzing.'
+          : 'All results filtered out.'}
+      </div>
+    ) : undefined
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -695,20 +740,13 @@ export default function Fuzz() {
           </div>
         )}
         {!isRunning ? (
-          <button
-            onClick={handleStart}
-            disabled={!canStart}
-            className="text-xs px-4 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black font-semibold disabled:opacity-50"
-          >
+          <Button variant="forward" onClick={handleStart} disabled={!canStart}>
             Start
-          </button>
+          </Button>
         ) : (
-          <button
-            onClick={handleStop}
-            className="text-xs px-4 py-1.5 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary font-semibold"
-          >
+          <Button variant="destructive" onClick={handleStop}>
             Stop
-          </button>
+          </Button>
         )}
       </div>
 
@@ -727,12 +765,19 @@ export default function Fuzz() {
       )}
 
       {/* Main content: vertical split */}
-      <div className="flex flex-col flex-1 overflow-hidden min-h-0" ref={vSplit.containerRef}>
-        {/* Top half: editor + wordlist */}
-        <div className="flex overflow-hidden min-h-0" style={{ flex: vSplit.fraction }}>
-          <div className="flex overflow-hidden min-h-0 flex-1" ref={hSplit.containerRef}>
-            {/* Request editor */}
-            <div className="flex flex-col overflow-hidden min-h-0" style={{ flex: hSplit.fraction }}>
+      <SplitPane
+        direction="vertical"
+        className="flex-1"
+        persistId="fuzz-main"
+        defaultFraction={0.4}
+        first={
+          <SplitPane
+            direction="horizontal"
+            className="flex-1"
+            persistId="fuzz-builder"
+            defaultFraction={0.55}
+            first={
+              <>
               <div className="flex items-center gap-1 px-2 py-1 bg-surface-card border-b border-border shrink-0">
                 <span className="text-xs text-content-muted">Request</span>
                 <div className="flex items-center gap-1 ml-1">
@@ -772,26 +817,22 @@ export default function Fuzz() {
                 </div>
               </div>
               <div className="flex-1 relative min-h-0">
-                <div className="absolute inset-0 overflow-hidden">
-                  <CodeMirror
-                    value={tab.rawReq}
-                    theme={oneDark}
-                    height="100%"
-                    onChange={(v) => store.setRawReq(v)}
-                    onCreateEditor={(view) => { editorViewRef.current = view }}
-                    extensions={reqExtensions}
-                    basicSetup={{ lineNumbers: true, foldGutter: false }}
-                    readOnly={isRunning}
-                  />
-                </div>
+                {/* wrap is false: reqExtensions folds in EditorView.lineWrapping when tab.wrapReq
+                    is set, alongside the FUZZ-position highlight plugin and the context menu. */}
+                <RawView
+                  value={tab.rawReq}
+                  wrap={false}
+                  onChange={(v) => store.setRawReq(v)}
+                  onCreateEditor={(view) => { editorViewRef.current = view }}
+                  extensions={reqExtensions}
+                  readOnly={isRunning}
+                />
               </div>
-            </div>
 
-            {/* Horizontal drag handle */}
-            <div className="drag-handle-h" {...hSplit.handleProps} />
-
-            {/* Wordlist panel */}
-            <div className="flex flex-col overflow-hidden min-h-0" style={{ flex: 1 - hSplit.fraction }}>
+              </>
+            }
+            second={
+              <>
               {showSingleWordlist ? (
                 <PayloadSourcePanel
                   label="Wordlist"
@@ -843,15 +884,12 @@ export default function Fuzz() {
                   )}
                 </>
               )}
-            </div>
-          </div>
-        </div>
-
-        {/* Vertical drag handle */}
-        <div className="drag-handle-v" {...vSplit.handleProps} />
-
-        {/* Bottom half: progress + config + results + detail */}
-        <div className="flex flex-col overflow-hidden min-h-0" style={{ flex: 1 - vSplit.fraction }}>
+              </>
+            }
+          />
+        }
+        second={
+          <>
           {/* Progress bar */}
           {(isRunning || tab.status === 'completed' || tab.status === 'stopped') && (
             <div className="shrink-0 border-b border-border bg-surface-card">
@@ -933,160 +971,100 @@ export default function Fuzz() {
           </div>
 
           {/* Results table + detail panel */}
-          <div className="flex flex-1 overflow-hidden min-h-0" ref={detailSplit.containerRef}>
-            {/* Results table */}
-            <div className="overflow-auto min-h-0" style={{ flex: hasDetail ? detailSplit.fraction : 1 }}>
-              <table className="w-full text-xs">
-                <thead className="sticky top-0 bg-surface-card z-10">
-                  <tr className="border-b border-border">
-                    <th className="px-2 py-1 text-left w-12 cursor-pointer select-none text-content-muted" onClick={() => toggleSort('index')}>#{sortArrow('index')}</th>
-                    <th className="px-2 py-1 text-left cursor-pointer select-none text-content-muted" onClick={() => toggleSort('payload')}>Payload{sortArrow('payload')}</th>
-                    <th className="px-2 py-1 text-left w-16 cursor-pointer select-none text-content-muted" onClick={() => toggleSort('statusCode')}>Status{sortArrow('statusCode')}</th>
-                    <th className="px-2 py-1 text-right w-16 cursor-pointer select-none text-content-muted" onClick={() => toggleSort('size')}>Size{sortArrow('size')}</th>
-                    <th className="px-2 py-1 text-right w-16 cursor-pointer select-none text-content-muted" onClick={() => toggleSort('words')}>Words{sortArrow('words')}</th>
-                    <th className="px-2 py-1 text-right w-16 cursor-pointer select-none text-content-muted" onClick={() => toggleSort('lines')}>Lines{sortArrow('lines')}</th>
-                    <th className="px-2 py-1 text-right w-16 cursor-pointer select-none text-content-muted" onClick={() => toggleSort('durationMs')}>ms{sortArrow('durationMs')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleResults.map((r) => (
-                    <tr
-                      key={r.index}
-                      className={`border-b border-border-subtle hover:bg-surface-hover cursor-pointer ${
-                        tab.selectedIndex === r.index ? 'bg-surface-hover' : ''
-                      }`}
-                      onClick={() => store.setSelectedIndex(tab.selectedIndex === r.index ? null : r.index)}
-                    >
-                      <td className="px-2 py-1 text-content-muted text-right">{r.index}</td>
-                      <td className="px-2 py-1 text-content-primary truncate max-w-xs" title={payloadTooltip(r)}>
-                        {r.error ? (
-                          <span className="text-semantic-error">{r.payload} <span className="text-[10px]">({r.error})</span></span>
-                        ) : r.payload}
-                      </td>
-                      <td className="px-2 py-1">
-                        <StatusBadge status={r.statusCode} />
-                      </td>
-                      <td className="px-2 py-1 text-right text-content-secondary">{formatSize(r.size)}</td>
-                      <td className="px-2 py-1 text-right text-content-secondary">{r.words}</td>
-                      <td className="px-2 py-1 text-right text-content-secondary">{r.lines}</td>
-                      <td className="px-2 py-1 text-right text-content-secondary">{r.durationMs}</td>
-                    </tr>
-                  ))}
-                  {visibleResults.length === 0 && tab.status !== 'running' && (
-                    <tr>
-                      <td colSpan={7} className="px-2 py-8 text-center text-content-muted text-xs">
-                        {tab.results.length === 0 ? 'No results yet. Configure a request with FUZZ keyword and start fuzzing.' : 'All results filtered out.'}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <SplitPane
+            direction="horizontal"
+            className="flex-1"
+            persistId="fuzz-results"
+            defaultFraction={0.5}
+            solo={hasDetail ? null : 'first'}
+            first={
+              <DataTable
+                columns={columns}
+                rows={visibleResults}
+                rowKey={(r) => String(r.index)}
+                selectedKey={tab.selectedIndex !== null ? String(tab.selectedIndex) : null}
+                onRowClick={(r) => store.setSelectedIndex(tab.selectedIndex === r.index ? null : r.index)}
+                rowClassName={(r) => (tab.selectedIndex === r.index ? 'bg-surface-hover' : '')}
+                sortColumn={tab.sortColumn}
+                sortDir={tab.sortDir}
+                onToggleSort={(key) => toggleSort(key as FuzzSortColumn)}
+                onRowContextMenu={(e, r) => {
+                  e.preventDefault()
+                  setResultMenu({ x: e.clientX, y: e.clientY, index: r.index, label: `#${r.index} ${r.payload} · ${r.statusCode}` })
+                }}
+                keyboardNav
+                emptyState={resultsEmpty}
+                virtual
+              />
+            }
 
-            {/* Detail panel (right side, shown when a result is selected) */}
-            {hasDetail && (
-              <>
-                <div className="drag-handle-h" {...detailSplit.handleProps} />
-                <div className="flex flex-col min-h-0 overflow-hidden" style={{ flex: 1 - detailSplit.fraction }}>
-                  {tab.selectedDetailLoading ? (
-                    <div className="flex-1 flex items-center justify-center text-content-muted text-xs">
-                      Loading...
-                    </div>
-                  ) : tab.selectedDetail ? (
-                    tab.selectedDetail.hasBody ? (
-                      /* Request / Response split */
-                      <div className="flex flex-1 min-h-0 overflow-hidden" ref={detailHSplit.containerRef}>
-                        {/* Request panel */}
-                        <div className="flex flex-col min-h-0 overflow-hidden" style={{ flex: detailHSplit.fraction }}>
-                          <div className="flex items-center gap-1 px-2 py-1 border-b border-border bg-surface-card shrink-0">
-                            <span className="text-xs font-semibold text-content-primary">Request</span>
-                            <div className="flex items-center gap-1 ml-auto">
-                              <SquareToggle label={<WrapText size={12} />} title="Line wrapping" active={wrapDetailReq} onClick={() => setWrapDetailReq(w => !w)} />
-                            </div>
-                          </div>
-                          <div className="flex-1 relative min-h-0">
-                            <div className="absolute inset-0 overflow-hidden">
-                              <CodeMirror
-                                value={tab.selectedDetail.reqRaw ? b64Decode(tab.selectedDetail.reqRaw) : ''}
-                                theme={oneDark}
-                                readOnly={true}
-                                height="100%"
-                                extensions={wrapDetailReq ? [EditorView.lineWrapping] : []}
-                                basicSetup={{ lineNumbers: true, foldGutter: false }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="drag-handle-h" {...detailHSplit.handleProps} />
-
-                        {/* Response panel */}
-                        <div className="flex flex-col min-h-0 overflow-hidden" style={{ flex: 1 - detailHSplit.fraction }}>
-                          <div className="flex items-center gap-1 px-2 py-1 border-b border-border bg-surface-card shrink-0">
-                            <span className="text-xs font-semibold text-content-primary">Response</span>
-                            <div className="flex items-center gap-0.5 ml-2">
-                              <TabButton active={activeRespTab === 'raw'} onClick={() => setRespTab('raw')}>
-                                Raw
-                              </TabButton>
-                              <TabButton active={activeRespTab === 'render'} onClick={() => setRespTab('render')}>
-                                Render
-                              </TabButton>
-                              {respLenses.map((l) => (
-                                <TabButton key={l.id} active={activeRespTab === l.id} onClick={() => setRespTab(l.id)}>
-                                  {l.lens!.label}
-                                </TabButton>
-                              ))}
-                            </div>
-                            <div className="flex items-center gap-1 ml-auto">
-                              {activeRespTab === 'raw' ? (
-                                <SquareToggle label={<WrapText size={12} />} title="Line wrapping" active={wrapDetailResp} onClick={() => setWrapDetailResp(w => !w)} />
-                              ) : activeRespTab === 'render' ? (
-                                <SquareToggle label="{ }" title="Pretty-print JSON" active={prettyJson} onClick={() => setPrettyJson(!prettyJson)} />
-                              ) : null}
-                            </div>
-                          </div>
-                          <div className="flex-1 relative min-h-0">
-                            {activeRespTab === 'raw' ? (
-                              <div className="absolute inset-0 overflow-hidden">
-                                <CodeMirror
-                                  value={tab.selectedDetail.respRaw ? b64Decode(tab.selectedDetail.respRaw) : ''}
-                                  theme={oneDark}
-                                  readOnly={true}
-                                  height="100%"
-                                  extensions={wrapDetailResp ? [EditorView.lineWrapping] : []}
-                                  basicSetup={{ lineNumbers: true, foldGutter: false }}
-                                />
-                              </div>
-                            ) : !tab.selectedDetail.respRaw ? null : activeRespTab === 'render' ? (
-                              <ResponseRender raw={b64Decode(tab.selectedDetail.respRaw)} prettyJson={prettyJson} />
-                            ) : (
-                              <LensOutput
-                                scriptId={activeRespTab}
-                                part="response"
-                                raw={b64Decode(tab.selectedDetail.respRaw)}
-                                meta={{ host: tab.host, url: tab.selectedDetail.url, status: tab.selectedDetail.statusCode }}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex-1 flex items-center justify-center text-content-muted text-xs px-4 text-center">
-                        Request/response not stored for this result.<br />
-                        Increase the "Save" limit to capture more.
-                      </div>
-                    )
-                  ) : (
-                    <div className="flex-1 flex items-center justify-center text-content-muted text-xs">
-                      Select a result to view details
-                    </div>
-                  )}
+            second={
+              tab.selectedDetailLoading ? (
+                <div className="flex-1 flex items-center justify-center text-content-muted text-xs">
+                  Loading...
                 </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
+              ) : tab.selectedDetail ? (
+                tab.selectedDetail.hasBody ? (
+                  <ReqRespView
+                    className="flex-1"
+                    persistId="fuzz-detail"
+                    request={{
+                      title: 'Request',
+                      actions: (
+                        <SquareToggle label={<WrapText size={12} />} title="Line wrapping" active={wrapDetailReq} onClick={() => setWrapDetailReq((w) => !w)} />
+                      ),
+                      body: <RawView value={tab.selectedDetail.reqRaw ? b64Decode(tab.selectedDetail.reqRaw) : ''} readOnly wrap={wrapDetailReq} />,
+                    }}
+                    response={{
+                      title: 'Response',
+                      tabs: (
+                        <>
+                          <TabButton active={activeRespTab === 'raw'} onClick={() => setRespTab('raw')}>Raw</TabButton>
+                          <TabButton active={activeRespTab === 'render'} onClick={() => setRespTab('render')}>Render</TabButton>
+                          {respLenses.map((l) => (
+                            <TabButton key={l.id} active={activeRespTab === l.id} onClick={() => setRespTab(l.id)}>
+                              {l.lens!.label}
+                            </TabButton>
+                          ))}
+                        </>
+                      ),
+                      actions:
+                        activeRespTab === 'raw' ? (
+                          <SquareToggle label={<WrapText size={12} />} title="Line wrapping" active={wrapDetailResp} onClick={() => setWrapDetailResp((w) => !w)} />
+                        ) : activeRespTab === 'render' ? (
+                          <SquareToggle label="{ }" title="Pretty-print JSON" active={prettyJson} onClick={() => setPrettyJson(!prettyJson)} />
+                        ) : null,
+                      body:
+                        activeRespTab === 'raw' ? (
+                          <RawView value={tab.selectedDetail.respRaw ? b64Decode(tab.selectedDetail.respRaw) : ''} readOnly wrap={wrapDetailResp} />
+                        ) : !tab.selectedDetail.respRaw ? null : activeRespTab === 'render' ? (
+                          <ResponseRender raw={b64Decode(tab.selectedDetail.respRaw)} prettyJson={prettyJson} />
+                        ) : (
+                          <LensOutput
+                            scriptId={activeRespTab}
+                            part="response"
+                            raw={b64Decode(tab.selectedDetail.respRaw)}
+                            meta={{ host: tab.host, url: tab.selectedDetail.url, status: tab.selectedDetail.statusCode }}
+                          />
+                        ),
+                    }}
+                  />
+                ) : (
+                  <div className="flex-1 flex items-center justify-center text-content-muted text-xs px-4 text-center">
+                    Request/response not stored for this result.<br />
+                    Increase the "Save" limit to capture more.
+                  </div>
+                )
+              ) : (
+                <div className="flex-1 flex items-center justify-center text-content-muted text-xs">
+                  Select a result to view details
+                </div>
+              )
+            }
+          />
+          </>
+        }
+      />
       {ctxMenu && (
         <ContextMenu x={ctxMenu.x} y={ctxMenu.y} onClose={handleCloseCtxMenu} items={[
           ...getSelectionMenuItems(navigate),
@@ -1098,6 +1076,21 @@ export default function Fuzz() {
           { label: 'Copy as curl', onClick: copyCurl },
           { label: 'Copy Raw Request', onClick: copyRawRequest },
         ]} />
+      )}
+      {resultMenu && (
+        <ContextMenu
+          x={resultMenu.x}
+          y={resultMenu.y}
+          onClose={() => setResultMenu(null)}
+          items={[
+            {
+              label: useCompareStore.getState().has(`fuzz:${tab.campaignId}:${resultMenu.index}`)
+                ? 'Unpin from compare'
+                : 'Pin to compare',
+              onClick: () => pinResultForCompare(resultMenu.index, resultMenu.label),
+            },
+          ]}
+        />
       )}
     </div>
   )

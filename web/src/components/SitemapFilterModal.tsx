@@ -1,5 +1,8 @@
+import { useId } from 'react'
 import { CONTENT_TYPE_OPTIONS } from '../lib/contentTypes'
 import { HTTP_METHOD_OPTIONS } from '../lib/requestFilters'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 import MultiSelectDropdown from './MultiSelectDropdown'
 import StatusFilter from './StatusFilter'
 
@@ -55,17 +58,15 @@ type Props = {
 }
 
 export default function SitemapFilterModal({ filter, onChange, onClose, onClear }: Props) {
+  const titleId = useId()
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={onClose}>
-      <div className="bg-surface-card border border-border rounded p-4 w-[32rem] space-y-3" onClick={(e) => e.stopPropagation()}>
+    <ModalShell onClose={onClose} zIndexClass="z-[60]" widthClass="max-w-[32rem]" labelledBy={titleId}>
+      <div className="p-4 space-y-3">
         <div className="flex items-center">
-          <h3 className="text-sm font-semibold text-content-primary">Filter site map</h3>
-          <button
-            onClick={onClear}
-            className="ml-auto px-2 py-1 rounded-sm text-xs text-content-secondary hover:text-content-primary hover:bg-surface-input"
-          >
+          <h3 id={titleId} className="text-sm font-semibold text-content-primary">Filter site map</h3>
+          <Button variant="subtle" size="sm" onClick={onClear} className="ml-auto">
             Clear filters
-          </button>
+          </Button>
         </div>
 
         {/* Primary filters */}
@@ -147,9 +148,9 @@ export default function SitemapFilterModal({ filter, onChange, onClose, onClear 
         </p>
 
         <div className="flex justify-end gap-2 pt-1">
-          <button onClick={onClose} className="px-3 py-1.5 rounded-sm text-xs bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold">Done</button>
+          <Button variant="secondary" onClick={onClose}>Done</Button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   )
 }

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import { api, type ScriptRun } from '../lib/api'
+import ModalShell from './ui/ModalShell'
 import { useToastStore } from '../stores/toastStore'
 
 /**
@@ -130,15 +131,12 @@ export default function ScriptRuns() {
 
 function RunDetail({ run, onClose }: { run: ScriptRun; onClose: () => void }) {
   const r = run.result
+  const titleId = useId()
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div
-        className="bg-surface-card border border-border rounded-lg shadow-lg w-full max-w-3xl max-h-[85vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalShell onClose={onClose} widthClass="max-w-3xl" className="max-h-[85vh]" labelledBy={titleId}>
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-content-primary font-mono truncate">{run.id}</h3>
+            <h3 id={titleId} className="text-sm font-semibold text-content-primary font-mono truncate">{run.id}</h3>
             <p className="text-[11px] text-content-muted">
               {r.reason} &middot; {run.tokenName} &middot; {run.trigger} &middot; {run.bundle} &middot; {run.durationMs}ms
               &middot; {r.calls}
@@ -203,7 +201,6 @@ function RunDetail({ run, onClose }: { run: ScriptRun; onClose: () => void }) {
             </section>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   )
 }

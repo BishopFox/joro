@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Circle, Link2, Save, Square, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
+import Button from '../ui/Button'
 import { useChainStore } from '../../stores/chainStore'
 import { useToastStore } from '../../stores/toastStore'
 import type { Chain } from '../../lib/chainTypes'
@@ -94,13 +95,9 @@ export default function ChainBar({
           >
             <Link2 size={12} /> Correlate
           </button>
-          <button
-            onClick={onSave}
-            disabled={!store.activeDirty}
-            className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-accent-secondary text-black disabled:opacity-40"
-          >
-            <Save size={12} /> {store.activeDirty ? 'Save' : 'Saved'}
-          </button>
+          <Button variant="secondary" size="sm" icon={<Save size={12} />} onClick={onSave} disabled={!store.activeDirty}>
+            {store.activeDirty ? 'Save' : 'Saved'}
+          </Button>
           <button
             onClick={() => remove(active)}
             className="text-content-muted hover:text-semantic-error"
@@ -112,20 +109,19 @@ export default function ChainBar({
       )}
 
       {recording === null ? (
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<Circle size={12} className="text-semantic-error" />}
           onClick={onStartRecord}
-          className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-surface-input text-content-primary"
           title="Mark the capture buffer, browse the workflow, then stop to pick the steps"
         >
-          <Circle size={12} className="text-semantic-error" /> Record
-        </button>
+          Record
+        </Button>
       ) : (
-        <button
-          onClick={onStopRecord}
-          className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-semantic-error-bg text-content-primary"
-        >
-          <Square size={12} /> Stop recording
-        </button>
+        <Button variant="destructive" size="sm" icon={<Square size={12} />} onClick={onStopRecord}>
+          Stop recording
+        </Button>
       )}
     </div>
   )

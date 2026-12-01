@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { EditorView } from '@codemirror/view'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { cmTheme } from '../lib/cmTheme'
 import { css } from '@codemirror/lang-css'
 import { html } from '@codemirror/lang-html'
 import { javascript } from '@codemirror/lang-javascript'
@@ -134,7 +134,7 @@ export default function LensOutput({
     <div className="absolute inset-0 overflow-hidden">
       <CodeMirror
         value={state.text}
-        theme={oneDark}
+        theme={cmTheme}
         readOnly={true}
         height="100%"
         extensions={extensions}

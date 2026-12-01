@@ -33,7 +33,7 @@ export default function FlaggedRequestsWidget() {
         {items.length === 0 ? (
           <EmptyPanelBody>No flagged requests yet</EmptyPanelBody>
         ) : (
-          <table className="w-full text-xs">
+          <table className="w-full text-xs font-mono">
             <thead className="sticky top-0 bg-surface-card">
               <tr className="text-content-secondary text-left">
                 <th className="px-3 py-1.5 font-medium">Method</th>

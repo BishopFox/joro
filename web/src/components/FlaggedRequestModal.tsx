@@ -1,8 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { b64DecodeLatin1 as b64Decode } from '../lib/bytes'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 import { useNavigate } from 'react-router'
 import CodeMirror from '@uiw/react-codemirror'
 import { EditorView } from '@codemirror/view'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { cmTheme } from '../lib/cmTheme'
 import { Flag, X, WrapText } from 'lucide-react'
 import { ResponseRender, usePrettyJson } from './ResponseRender'
 import LensOutput from './LensOutput'
@@ -10,13 +13,6 @@ import TabButton from './TabButton'
 import { useLenses } from '../lib/lenses'
 import type { FlaggedRequest } from '../stores/teamFlaggedStore'
 
-function b64Decode(s: string) {
-  try {
-    return atob(s)
-  } catch {
-    return s
-  }
-}
 
 type Props = {
   flagged: FlaggedRequest
@@ -44,14 +40,7 @@ export default function FlaggedRequestModal({
   // response locks the main thread. Operators can opt in per pane.
   const [wrapReq, setWrapReq] = useState(false)
   const [wrapResp, setWrapResp] = useState(false)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const titleId = useId()
 
   function sendToManipulate() {
     let scheme = 'https'
@@ -70,17 +59,10 @@ export default function FlaggedRequestModal({
   const respRaw = b64Decode(flagged.respRaw)
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
-      onMouseDown={onClose}
-    >
-      <div
-        className="flex flex-col w-full max-w-5xl h-[85vh] bg-surface-card border border-border rounded shadow-lg overflow-hidden"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <ModalShell onClose={onClose} widthClass="max-w-5xl" className="h-[85vh]" labelledBy={titleId}>
         {/* Header */}
         <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-border">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-content-primary uppercase tracking-wide">
+          <span id={titleId} className="flex items-center gap-1.5 text-xs font-semibold text-content-primary uppercase tracking-wide">
             {icon}
             {title}
           </span>
@@ -102,12 +84,9 @@ export default function FlaggedRequestModal({
             </span>
           )}
           <div className="flex items-center gap-2 ml-auto">
-            <button
-              onClick={sendToManipulate}
-              className="px-3 py-1 bg-accent-secondary text-black text-xs font-medium rounded hover:bg-accent-secondary-hover"
-            >
+            <Button variant="secondary" size="sm" onClick={sendToManipulate}>
               Send to Manipulate
-            </button>
+            </Button>
             <button
               onClick={onClose}
               className="px-2 py-1 text-content-secondary hover:text-content-primary inline-flex items-center"
@@ -151,7 +130,7 @@ export default function FlaggedRequestModal({
               <div className="absolute inset-0 overflow-hidden">
                 <CodeMirror
                   value={b64Decode(flagged.reqRaw)}
-                  theme={oneDark}
+                  theme={cmTheme}
                   readOnly={true}
                   height="100%"
                   extensions={wrapReq ? [EditorView.lineWrapping] : []}
@@ -210,7 +189,7 @@ export default function FlaggedRequestModal({
                 <div className="absolute inset-0 overflow-hidden">
                   <CodeMirror
                     value={respRaw}
-                    theme={oneDark}
+                    theme={cmTheme}
                     readOnly={true}
                     height="100%"
                     extensions={wrapResp ? [EditorView.lineWrapping] : []}
@@ -230,7 +209,6 @@ export default function FlaggedRequestModal({
             </div>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   )
 }

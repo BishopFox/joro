@@ -1,22 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 import ManipulateHTTP from './ManipulateHTTP'
 import ManipulateWS from './ManipulateWS'
+import { useTabParam } from '../lib/useTabParam'
 
 type SubTab = 'http' | 'ws'
 
 export default function Manipulate() {
   const location = useLocation()
-  const [subTab, setSubTab] = useState<SubTab>('http')
+  const [subTab, setSubTab] = useTabParam<SubTab>('tab', ['http', 'ws'], 'http')
 
-  // If we were navigated here from "Send to Manipulate" with an explicit sub-tab,
-  // honor it on mount.
+  // "Send to Manipulate" still arrives with the sub-tab in nav state; translate it
+  // into the URL param once on mount. The HTTP/WS children mount first and have
+  // already read their own nav state (the raw request) by the time this runs, so
+  // replacing the URL here does not race them.
   useEffect(() => {
     const state = location.state as { subTab?: SubTab } | null
     if (state?.subTab === 'ws' || state?.subTab === 'http') {
       setSubTab(state.subTab)
     }
-  }, [location.state])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div className="flex flex-col flex-1 min-h-0">

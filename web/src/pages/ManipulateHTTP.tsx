@@ -1,16 +1,17 @@
 import { useEffect, useState, useRef, useMemo, useCallback, type ReactNode } from 'react'
+import { b64DecodeLatin1 as b64Decode } from '../lib/bytes'
 import { useLocation, useNavigate } from 'react-router'
 import { ChevronLeft, ChevronRight, Flag, WrapText, Pilcrow, CornerDownRight, X, Plus } from 'lucide-react'
-import CodeMirror from '@uiw/react-codemirror'
+import Button from '../components/ui/Button'
 import { EditorView, Decoration, DecorationSet, ViewPlugin, ViewUpdate, WidgetType } from '@codemirror/view'
 import type { Range } from '@codemirror/state'
-import { oneDark } from '@codemirror/theme-one-dark'
 import { api } from '../lib/api'
 import { ResponseRender, usePrettyJson } from '../components/ResponseRender'
 import LensOutput from '../components/LensOutput'
 import TabButton from '../components/TabButton'
 import { useLenses } from '../lib/lenses'
-import { useResizable } from '../lib/useResizable'
+import ReqRespView from '../components/ui/ReqRespView'
+import RawView from '../components/ui/RawView'
 import { useManipulateStore } from '../stores/manipulateStore'
 import { changeRequestType, changeContentType, getMethod, getContentType, rawToCurl, updateContentLengthInRaw } from '../lib/httpTransform'
 import ContextMenu from '../components/ContextMenu'
@@ -24,7 +25,6 @@ import { useToastStore } from '../stores/toastStore'
 import { useDeadDropStore } from '../stores/deadDropStore'
 
 function b64Encode(s: string) { try { return btoa(s) } catch { return s } }
-function b64Decode(s: string) { try { return atob(s) } catch { return s } }
 
 function parseResponseMeta(raw: string) {
   const crlfIdx = raw.indexOf('\r\n\r\n')
@@ -132,7 +132,6 @@ export default function ManipulateHTTP() {
   const [editName, setEditName] = useState('')
   const renameInputRef = useRef<HTMLInputElement>(null)
 
-  const hSplit = useResizable('horizontal', 0.5)
   // 'raw' | 'render' | a lens automation id.
   const [respTab, setRespTab] = useState('raw')
   const respLenses = useLenses('response')
@@ -356,92 +355,63 @@ export default function ManipulateHTTP() {
             <ChevronRight size={14} />
           </button>
         </Tooltip>
-        <button
-          onClick={send}
-          disabled={tab.sending}
-          className="text-xs px-4 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-50"
-        >
+        <Button variant="secondary" onClick={send} loading={tab.sending} disabled={tab.sending}>
           {tab.sending ? 'Sending...' : 'Send'}
-        </button>
+        </Button>
         {teamMode && (
           <Tooltip content="Flag this request to the team">
-            <button
-              onClick={flagToTeam}
-              className="text-xs px-2 py-1.5 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary font-semibold inline-flex items-center gap-1"
-            >
-              <Flag size={13} /> Flag
-            </button>
+            <Button variant="ghost" icon={<Flag size={13} />} onClick={flagToTeam}>
+              Flag
+            </Button>
           </Tooltip>
         )}
         {tab.error && <span className="text-xs text-semantic-error">{tab.error}</span>}
       </div>
 
       {/* Split editor */}
-      <div className="flex flex-1 overflow-hidden min-h-0" ref={hSplit.containerRef}>
-        <div className="flex flex-col overflow-hidden min-h-0" style={{ flex: hSplit.fraction }}>
-          <div className="flex items-center gap-1 px-2 py-1 bg-surface-card border-b border-border shrink-0">
-            <span className="text-xs text-content-muted">Request</span>
-            <div className="flex items-center gap-1 ml-auto">
+      <ReqRespView
+        className="flex-1"
+        persistId="manip-http"
+        defaultFraction={0.5}
+        request={{
+          title: 'Request',
+          actions: (
+            <>
               <SquareToggle label={<WrapText size={12} />} title="Line wrapping" active={tab.wrapReq} onClick={() => updateTab(tab.id, { wrapReq: !tab.wrapReq })} />
               <SquareToggle label="CL" title="Auto-update Content-Length" active={tab.updateContentLength} onClick={() => updateTab(tab.id, { updateContentLength: !tab.updateContentLength })} />
               <SquareToggle label={<Pilcrow size={12} />} title="Show non-printable characters" active={tab.showNonPrintable} onClick={() => updateTab(tab.id, { showNonPrintable: !tab.showNonPrintable })} />
               <SquareToggle label={<CornerDownRight size={12} />} title="Follow redirects" active={tab.followRedirects} onClick={() => updateTab(tab.id, { followRedirects: !tab.followRedirects })} />
               <SquareToggle label="gz" title="Decompress response" active={tab.decompress} onClick={() => updateTab(tab.id, { decompress: !tab.decompress })} />
-            </div>
-          </div>
-          <div className="flex-1 relative min-h-0">
-            <div className="absolute inset-0 overflow-hidden">
-              <CodeMirror
-                value={tab.rawReq}
-                theme={oneDark}
-                height="100%"
-                onChange={(v) => updateTab(tab.id, { rawReq: v })}
-                extensions={reqExtensions}
-                basicSetup={{ lineNumbers: true, foldGutter: false }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Horizontal drag handle */}
-        <div className="drag-handle-h" {...hSplit.handleProps} />
-
-        <div className="flex flex-col overflow-hidden min-h-0" style={{ flex: 1 - hSplit.fraction }}>
-          <div className="flex items-center gap-1 px-2 py-1 bg-surface-card border-b border-border shrink-0">
-            <span className="text-xs text-content-muted">Response</span>
-            <div className="flex items-center gap-0.5 ml-2">
-              <TabButton active={activeRespTab === 'raw'} onClick={() => setRespTab('raw')}>
-                Raw
-              </TabButton>
-              <TabButton active={activeRespTab === 'render'} onClick={() => setRespTab('render')}>
-                Render
-              </TabButton>
+            </>
+          ),
+          // wrap is false because reqExtensions already folds in EditorView.lineWrapping when
+          // tab.wrapReq is set (alongside the non-printable plugin and the context-menu handler).
+          body: (
+            <RawView value={tab.rawReq} wrap={false} onChange={(v) => updateTab(tab.id, { rawReq: v })} extensions={reqExtensions} />
+          ),
+        }}
+        response={{
+          title: 'Response',
+          tabs: (
+            <>
+              <TabButton active={activeRespTab === 'raw'} onClick={() => setRespTab('raw')}>Raw</TabButton>
+              <TabButton active={activeRespTab === 'render'} onClick={() => setRespTab('render')}>Render</TabButton>
               {respLenses.map((l) => (
                 <TabButton key={l.id} active={activeRespTab === l.id} onClick={() => setRespTab(l.id)}>
                   {l.lens!.label}
                 </TabButton>
               ))}
-            </div>
-            <div className="flex items-center gap-1 ml-auto">
-              {activeRespTab === 'raw' ? (
-                <SquareToggle label={<WrapText size={12} />} title="Line wrapping" active={tab.wrapResp} onClick={() => updateTab(tab.id, { wrapResp: !tab.wrapResp })} />
-              ) : activeRespTab === 'render' ? (
-                <SquareToggle label="{ }" title="Pretty-print JSON" active={prettyJson} onClick={() => setPrettyJson(!prettyJson)} />
-              ) : null}
-            </div>
-          </div>
-          <div className="flex-1 relative min-h-0">
-            {activeRespTab === 'raw' ? (
-              <div className="absolute inset-0 overflow-hidden">
-                <CodeMirror
-                  value={tab.response}
-                  theme={oneDark}
-                  readOnly={true}
-                  height="100%"
-                  extensions={respExtensions}
-                  basicSetup={{ lineNumbers: true, foldGutter: false }}
-                />
-              </div>
+            </>
+          ),
+          actions:
+            activeRespTab === 'raw' ? (
+              <SquareToggle label={<WrapText size={12} />} title="Line wrapping" active={tab.wrapResp} onClick={() => updateTab(tab.id, { wrapResp: !tab.wrapResp })} />
+            ) : activeRespTab === 'render' ? (
+              <SquareToggle label="{ }" title="Pretty-print JSON" active={prettyJson} onClick={() => setPrettyJson(!prettyJson)} />
+            ) : null,
+          body:
+            activeRespTab === 'raw' ? (
+              <RawView value={tab.response} readOnly wrap={false} extensions={respExtensions} />
             ) : !tab.response ? null : activeRespTab === 'render' ? (
               <ResponseRender raw={tab.response} prettyJson={prettyJson} />
             ) : (
@@ -451,23 +421,25 @@ export default function ManipulateHTTP() {
                 raw={tab.response}
                 meta={{ host: tab.host, status: tab.status ?? undefined }}
               />
-            )}
-          </div>
-          {tab.status !== null && tab.response && (() => {
-            const meta = parseResponseMeta(tab.response)
-            return (
-              <div className="flex items-center gap-3 px-2 py-1 bg-surface-card border-t border-border shrink-0 text-[10px] text-content-muted">
-                <span className={tab.status < 300 ? 'text-semantic-success' : tab.status < 400 ? 'text-semantic-warning' : 'text-semantic-error'}>
-                  {tab.status}
-                </span>
-                <span>{tab.duration}ms</span>
-                <span>{formatSize(meta.bodySize)}</span>
-                {meta.contentType && <span>{meta.contentType}</span>}
-              </div>
-            )
-          })()}
-        </div>
-      </div>
+            ),
+          footer:
+            tab.status !== null && tab.response
+              ? (() => {
+                  const meta = parseResponseMeta(tab.response)
+                  return (
+                    <div className="flex items-center gap-3 px-2 py-1 bg-surface-card border-t border-border shrink-0 text-[10px] text-content-muted">
+                      <span className={tab.status < 300 ? 'text-semantic-success' : tab.status < 400 ? 'text-semantic-warning' : 'text-semantic-error'}>
+                        {tab.status}
+                      </span>
+                      <span>{tab.duration}ms</span>
+                      <span>{formatSize(meta.bodySize)}</span>
+                      {meta.contentType && <span>{meta.contentType}</span>}
+                    </div>
+                  )
+                })()
+              : null,
+        }}
+      />
       {ctxMenu && (() => {
         const method = getMethod(tab.rawReq)
         const currentFormat = getContentType(tab.rawReq)

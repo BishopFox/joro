@@ -67,7 +67,7 @@ export default function RecentInteractionsWidget() {
       {events.length === 0 ? (
         <EmptyPanelBody>No interactions yet</EmptyPanelBody>
       ) : (
-        <table className="w-full text-xs">
+        <table className="w-full text-xs font-mono">
           <thead className="sticky top-0 bg-surface-card">
             <tr className="text-content-secondary text-left">
               <th className="px-3 py-1.5 font-medium">Type</th>

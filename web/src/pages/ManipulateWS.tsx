@@ -3,9 +3,10 @@ import { useLocation, useNavigate } from 'react-router'
 import { X, Plus, WrapText, ArrowRight, ArrowLeft } from 'lucide-react'
 import CodeMirror from '@uiw/react-codemirror'
 import { EditorView } from '@codemirror/view'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { cmTheme } from '../lib/cmTheme'
+import Button from '../components/ui/Button'
 import { api } from '../lib/api'
-import { useResizable } from '../lib/useResizable'
+import SplitPane from '../components/ui/SplitPane'
 import {
   useManipulateWSStore,
   type ManipulateWSTab,
@@ -14,12 +15,14 @@ import {
 } from '../stores/manipulateWSStore'
 import { Tooltip } from '../components/Tooltip'
 import { copyText } from '../lib/clipboard'
-import { b64ToBytes, bytesToB64, bytesToHex, hexToBytes } from '../lib/bytes'
-
-function b64Encode(s: string) { try { return btoa(unescape(encodeURIComponent(s))) } catch { return btoa(s) } }
-function b64Decode(s: string) {
-  try { return decodeURIComponent(escape(atob(s))) } catch { return atob(s) }
-}
+import {
+  b64ToBytes,
+  bytesToB64,
+  bytesToHex,
+  hexToBytes,
+  b64DecodeUTF8 as b64Decode,
+  b64EncodeUTF8 as b64Encode,
+} from '../lib/bytes'
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -109,7 +112,6 @@ export default function ManipulateWS() {
   const [editName, setEditName] = useState('')
   const renameInputRef = useRef<HTMLInputElement>(null)
 
-  const hSplit = useResizable('horizontal', 0.45)
 
   // Location-state hydration: "Send to Manipulate" from History.
   useEffect(() => {
@@ -294,29 +296,25 @@ export default function ManipulateWS() {
         />
         <StateBadge state={tab.state} />
         {tab.state === 'connected' || tab.state === 'closing' ? (
-          <button
-            onClick={disconnect}
-            disabled={tab.state === 'closing'}
-            className="text-xs px-4 py-1.5 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary font-semibold disabled:opacity-50"
-          >
+          <Button variant="destructive" onClick={disconnect} disabled={tab.state === 'closing'}>
             Disconnect
-          </button>
+          </Button>
         ) : (
-          <button
-            onClick={connect}
-            disabled={tab.state === 'connecting'}
-            className="text-xs px-4 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-50"
-          >
+          <Button variant="secondary" onClick={connect} loading={tab.state === 'connecting'} disabled={tab.state === 'connecting'}>
             {tab.state === 'connecting' ? 'Connecting…' : 'Connect'}
-          </button>
+          </Button>
         )}
         {tab.error && <Tooltip content={tab.error}><span className="text-xs text-semantic-error truncate max-w-sm">{tab.error}</span></Tooltip>}
       </div>
 
       {/* Horizontal split: LEFT upgrade, RIGHT transcript+send */}
-      <div className="flex flex-1 overflow-hidden min-h-0" ref={hSplit.containerRef}>
-        {/* LEFT: upgrade request (top) + upgrade response (bottom) */}
-        <div className="flex flex-col overflow-hidden min-h-0" style={{ flex: hSplit.fraction }}>
+      <SplitPane
+        direction="horizontal"
+        className="flex-1"
+        persistId="manip-ws"
+        defaultFraction={0.45}
+        first={
+          <>
           <div className="flex items-center gap-1 px-2 py-1 bg-surface-card border-b border-border shrink-0">
             <span className="text-xs text-content-muted">Upgrade Request</span>
             <div className="flex items-center gap-1 ml-auto">
@@ -327,7 +325,7 @@ export default function ManipulateWS() {
             <div className="absolute inset-0 overflow-hidden">
               <CodeMirror
                 value={tab.rawUpgrade}
-                theme={oneDark}
+                theme={cmTheme}
                 height="100%"
                 readOnly={!upgradeEditable}
                 onChange={(v) => updateTab(tab.id, { rawUpgrade: v })}
@@ -346,7 +344,7 @@ export default function ManipulateWS() {
             <div className="absolute inset-0 overflow-hidden">
               <CodeMirror
                 value={tab.upgradeResponse}
-                theme={oneDark}
+                theme={cmTheme}
                 height="100%"
                 readOnly={true}
                 extensions={wrapRespExt}
@@ -354,12 +352,10 @@ export default function ManipulateWS() {
               />
             </div>
           </div>
-        </div>
-
-        <div className="drag-handle-h" {...hSplit.handleProps} />
-
-        {/* RIGHT: transcript + detail + send */}
-        <div className="flex flex-col overflow-hidden min-h-0" style={{ flex: 1 - hSplit.fraction }}>
+          </>
+        }
+        second={
+          <>
           <div className="flex items-center gap-1 px-2 py-1 bg-surface-card border-b border-border shrink-0">
             <span className="text-xs text-content-muted">Transcript</span>
             <span className="text-[10px] text-content-muted ml-2">{tab.frames.length} frame{tab.frames.length === 1 ? '' : 's'}</span>
@@ -374,7 +370,7 @@ export default function ManipulateWS() {
             {tab.frames.length === 0 ? (
               <div className="p-3 text-content-muted text-xs italic">No frames yet.</div>
             ) : (
-              <table className="w-full border-collapse">
+              <table className="w-full border-collapse font-mono">
                 <tbody>
                   {tab.frames.map((f) => (
                     <tr
@@ -416,7 +412,7 @@ export default function ManipulateWS() {
               <div className="relative overflow-hidden" style={{ minHeight: 80 }}>
                 <CodeMirror
                   value={selectedFramePayload}
-                  theme={oneDark}
+                  theme={cmTheme}
                   readOnly={true}
                   height="120px"
                   extensions={[EditorView.lineWrapping]}
@@ -441,20 +437,16 @@ export default function ManipulateWS() {
               </select>
               <div className="ml-auto flex items-center gap-1">
                 <SquareToggle label={<WrapText size={12} />} title="Line wrapping" active={tab.wrapPayload} onClick={() => updateTab(tab.id, { wrapPayload: !tab.wrapPayload })} />
-                <button
-                  onClick={sendFrame}
-                  disabled={tab.state !== 'connected'}
-                  className="text-xs px-4 py-1 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black font-semibold disabled:opacity-50"
-                >
+                <Button variant="forward" size="sm" onClick={sendFrame} disabled={tab.state !== 'connected'}>
                   Send
-                </button>
+                </Button>
               </div>
             </div>
             <div className="relative" style={{ height: 140 }}>
               <div className="absolute inset-0 overflow-hidden">
                 <CodeMirror
                   value={tab.sendPayload}
-                  theme={oneDark}
+                  theme={cmTheme}
                   height="100%"
                   onChange={(v) => updateTab(tab.id, { sendPayload: v })}
                   extensions={wrapPayloadExt}
@@ -464,8 +456,9 @@ export default function ManipulateWS() {
               </div>
             </div>
           </div>
-        </div>
-      </div>
+          </>
+        }
+      />
     </div>
   )
 }

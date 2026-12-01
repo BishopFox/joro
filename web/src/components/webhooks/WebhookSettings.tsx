@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bot, Plus, Power, PowerOff } from 'lucide-react'
 import { api, type Webhook } from '../../lib/api'
+import Button from '../ui/Button'
 import { useToastStore } from '../../stores/toastStore'
 import { useTriggerStore } from '../../stores/triggerStore'
 import { useWebhookStore } from '../../stores/webhookStore'
@@ -106,7 +107,10 @@ export default function WebhookSettings() {
     <div className="flex flex-1 min-h-0">
       <div className="w-56 shrink-0 border-r border-border overflow-y-auto flex flex-col">
         <div className="sticky top-0 bg-surface-card border-b border-border-subtle px-2 py-1.5 flex items-center gap-1 z-10">
-          <button
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Plus size={11} strokeWidth={2.4} aria-hidden="true" />}
             onClick={() => select({ seq: ++draftSeq.current, draft: BLANK })}
             disabled={webhooks.length >= limits.webhooks}
             title={
@@ -114,11 +118,9 @@ export default function WebhookSettings() {
                 ? `This Joro holds ${limits.webhooks} webhooks, which is the limit`
                 : undefined
             }
-            className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-50"
           >
-            <Plus size={11} strokeWidth={2.4} aria-hidden="true" />
             New
-          </button>
+          </Button>
         </div>
 
         <div className="p-1 pb-4">

@@ -8,6 +8,10 @@ import PluginBanner from './components/PluginBanner'
 import ErrorBoundary from './components/ErrorBoundary'
 import { Navigate, NavLink, Route, Routes } from 'react-router'
 import ContextMenu from './components/ContextMenu'
+import CommandPalette from './components/CommandPalette'
+import ShortcutsOverlay from './components/ShortcutsOverlay'
+import CompareBar from './components/CompareBar'
+import { useKeyboardShortcuts } from './lib/useKeyboardShortcuts'
 import { getSelectionMenuItems } from './lib/selectionMenu'
 import { api, type PluginInfo } from './lib/api'
 import { connectWS } from './lib/ws'
@@ -44,7 +48,7 @@ import { useProjectStore } from './stores/projectStore'
 import { useAutomationStore } from './stores/automationStore'
 import { useStreamerStore } from './stores/streamerStore'
 import { Redacted } from './components/Redacted'
-import { EyeOff } from 'lucide-react'
+import { EyeOff, Search } from 'lucide-react'
 
 // relayDot maps the team relay connection state to the header status dot's color
 // and tooltip.
@@ -181,6 +185,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', handler)
   }, [])
 
+  // Command palette (Ctrl/Cmd+K) and the `?` shortcuts overlay. Ctrl+K works even
+  // while a field has focus (its modifier keeps it clear of typing); `?` stands
+  // down inside fields and while either overlay is already open.
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  useKeyboardShortcuts([
+    { keys: 'mod+k', allowInEditable: true, handler: () => setPaletteOpen((o) => !o) },
+    { keys: '?', enabled: !paletteOpen && !shortcutsOpen, handler: () => setShortcutsOpen(true) },
+  ])
+
   const [globalCtxMenu, setGlobalCtxMenu] = useState<{ x: number; y: number } | null>(null)
 
   function handleGlobalContextMenu(e: React.MouseEvent) {
@@ -224,13 +238,13 @@ export default function App() {
       <PluginBanner failed={failedPlugins} />
       {/* Top nav */}
       <header className="flex items-center gap-0.5 px-2 lg:px-3 h-10 bg-surface-card border-b border-border shrink-0 overflow-x-auto">
-        <span className="text-accent text-sm font-bold uppercase tracking-wider mr-3 lg:mr-6 shrink-0">Joro</span>
+        <span className="text-accent font-sans text-sm font-bold uppercase tracking-wider mr-3 lg:mr-6 shrink-0">Joro</span>
         {filteredNav.map(({ to, label }) => (
           <NavLink
             key={to}
             to={to}
             className={({ isActive }) =>
-              `px-2 lg:px-3 py-1.5 rounded-sm text-xs tracking-wide transition-colors shrink-0 ${
+              `px-2 lg:px-3 py-1.5 rounded-sm font-sans text-label tracking-wide transition-colors shrink-0 ${
                 isActive
                   ? 'bg-accent text-content-primary'
                   : 'text-content-secondary hover:text-content-primary hover:bg-surface-input'
@@ -241,6 +255,16 @@ export default function App() {
           </NavLink>
         ))}
         <div className="ml-auto flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            title="Command palette (Ctrl/Cmd+K)"
+            aria-label="Open command palette"
+            className="hidden sm:flex items-center gap-2 pl-2 pr-1.5 py-1 rounded-sm bg-surface-input text-content-muted hover:text-content-primary transition-colors"
+          >
+            <Search size={13} strokeWidth={1.8} />
+            <kbd className="text-[10px] font-mono tracking-wide border border-border-subtle rounded-sm px-1 leading-tight">⌘K</kbd>
+          </button>
           {setupMode && <ProjectSwitcher />}
           {setupMode && <TestingBrowserButton />}
           {/* Dead Drop: low-profile icon access point (not a named tab). */}
@@ -357,6 +381,10 @@ export default function App() {
           />
         ) : null
       })()}
+
+      {paletteOpen && <CommandPalette navEntries={filteredNav} onClose={() => setPaletteOpen(false)} />}
+      {shortcutsOpen && <ShortcutsOverlay onClose={() => setShortcutsOpen(false)} />}
+      <CompareBar />
     </div>
   )
 }

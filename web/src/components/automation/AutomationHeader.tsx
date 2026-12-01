@@ -9,6 +9,7 @@ import {
   type Trigger,
 } from '../../lib/api'
 import TabButton from '../TabButton'
+import Button from '../ui/Button'
 
 const inputCls = 'bg-surface-input text-xs px-2 py-1 rounded-sm border border-border w-full'
 
@@ -125,16 +126,20 @@ export default function AutomationHeader({
           )}
         </div>
         <div className="ml-auto flex items-center gap-1.5">
-          <button
+          <Button
+            variant="forward"
+            size="sm"
+            icon={<Play size={11} strokeWidth={2.2} aria-hidden="true" />}
             onClick={onRun}
             disabled={busy || !canRun}
-            className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black font-semibold disabled:opacity-40"
             title={canRun ? 'Run once now (allowed even when disabled)' : 'A command has to be installed before it can run'}
           >
-            <Play size={11} strokeWidth={2.2} aria-hidden="true" />
             Run
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Save size={11} strokeWidth={2.2} aria-hidden="true" />}
             onClick={onSave}
             disabled={busy || !canSave}
             title={
@@ -142,11 +147,9 @@ export default function AutomationHeader({
                 ? `A canvas that does not compile does not write a file:\n\n${problems.join('\n')}`
                 : undefined
             }
-            className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-40"
           >
-            <Save size={11} strokeWidth={2.2} aria-hidden="true" />
             {id ? 'Save' : 'Install'}
-          </button>
+          </Button>
           {id && onToggleEnabled && (
             <button
               onClick={onToggleEnabled}
@@ -568,13 +571,15 @@ export function AutomationOptions({
                 </>
               )}
             </div>
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-1.5 w-full"
               onClick={saveOverride}
               disabled={busy}
-              className="mt-1.5 w-full text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary disabled:opacity-40"
             >
               Save operator limits
-            </button>
+            </Button>
             <p className="text-[10px] text-content-muted mt-1 leading-snug">
               Your own ceiling for this automation, saved separately so updating the code cannot revert it.
               {effective && (

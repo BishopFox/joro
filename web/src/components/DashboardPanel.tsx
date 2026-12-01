@@ -67,7 +67,7 @@ export default function DashboardPanel({
   return (
     <div className={chrome.outer}>
       <div className="shrink-0 px-3 py-2 border-b border-border">
-        <span className={`text-xs font-semibold uppercase tracking-wide ${chrome.title}`}>
+        <span className={`font-sans text-heading font-semibold ${chrome.title}`}>
           {title}
         </span>
         {count !== undefined && count > 0 && (

@@ -19,6 +19,20 @@ if (savedTheme) {
   document.documentElement.setAttribute('data-theme', theme)
 }
 
+// Interface density, applied before first paint so the page doesn't reflow a frame
+// in. Kept in step with stores/densityStore.ts: compact is the default, so only an
+// explicit 'comfortable' choice stays at the 16px baseline — anything else (nothing
+// stored, or a parse failure, where the store also falls back to compact) tightens.
+try {
+  const rawDensity = localStorage.getItem('joro-density')
+  const density = rawDensity ? JSON.parse(rawDensity)?.density : null
+  if (density !== 'comfortable') {
+    document.documentElement.style.setProperty('--font-scale', '0.92')
+  }
+} catch {
+  document.documentElement.style.setProperty('--font-scale', '0.92')
+}
+
 // Streamer mode, applied before the first paint for the same reason as the theme:
 // the CSS-painted fields must already be black when the page renders. Kept in step
 // with applyAttr in stores/streamerStore.ts, which owns the attribute thereafter.

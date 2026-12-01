@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { X } from 'lucide-react'
+import ModalShell from '../ui/ModalShell'
+import Button from '../ui/Button'
 import { methodClass } from '../../lib/chainStatus'
 import type { ChainRecordCandidate } from '../../lib/chainTypes'
 
@@ -22,6 +24,7 @@ export default function ChainRecordModal({ candidates, onClose, onCreate }: Prop
     () => new Set(candidates.filter(isLikelyStep).map((c) => c.seq)),
   )
   const [name, setName] = useState('chain')
+  const titleId = useId()
 
   const toggle = (seq: number) =>
     setPicked((p) => {
@@ -32,13 +35,9 @@ export default function ChainRecordModal({ candidates, onClose, onCreate }: Prop
     })
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={onClose}>
-      <div
-        className="bg-surface-card border border-border rounded w-[46rem] max-h-[80vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalShell onClose={onClose} widthClass="max-w-[46rem]" className="max-h-[80vh]" labelledBy={titleId}>
         <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-          <span className="text-sm text-content-primary">
+          <span id={titleId} className="text-sm text-content-primary">
             Pick the steps of this workflow
           </span>
           <button onClick={onClose} className="text-content-muted hover:text-content-primary">
@@ -88,19 +87,19 @@ export default function ChainRecordModal({ candidates, onClose, onCreate }: Prop
         </div>
 
         <div className="px-3 py-2 border-t border-border flex justify-end gap-2">
-          <button className="px-3 py-1 rounded text-xs bg-surface-input text-content-primary" onClick={onClose}>
+          <Button variant="ghost" size="sm" className="text-content-primary" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            className="px-3 py-1 rounded text-xs bg-accent-secondary text-black disabled:opacity-40"
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={picked.size === 0}
             onClick={() => onCreate([...picked].sort((a, b) => a - b), name)}
           >
             Create chain
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   )
 }
 

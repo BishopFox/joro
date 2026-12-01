@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Play, Square, FileJson, AlertTriangle, Info } from 'lucide-react'
+import Button from '../ui/Button'
 import { api } from '../../lib/api'
 import { useSJStore, type SJTab } from '../../stores/sjStore'
 import type { SJResult } from '../../lib/sjTypes'
@@ -191,20 +192,13 @@ export default function SJBruteView({
         </label>
         <div className="ml-auto">
           {run?.status === 'running' ? (
-            <button
-              onClick={() => void api.sjStopRun(run.id).catch(() => {})}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-semantic-error-bg text-content-primary text-[11px]"
-            >
-              <Square size={10} /> Stop
-            </button>
+            <Button variant="destructive" size="sm" icon={<Square size={10} />} onClick={() => void api.sjStopRun(run.id).catch(() => {})}>
+              Stop
+            </Button>
           ) : (
-            <button
-              onClick={() => void start()}
-              disabled={!d.host.trim()}
-              className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-accent-tertiary text-black text-[11px] font-semibold disabled:opacity-50"
-            >
-              <Play size={10} /> Discover
-            </button>
+            <Button variant="forward" size="sm" icon={<Play size={10} />} onClick={() => void start()} disabled={!d.host.trim()}>
+              Discover
+            </Button>
           )}
         </div>
       </div>
@@ -254,7 +248,7 @@ export default function SJBruteView({
               : 'Give a host and run Discover. Every candidate goes through Joro’s proxy, so hits land in History too.'}
           </div>
         ) : (
-          <table className="w-full text-[11px]">
+          <table className="w-full text-[11px] font-mono">
             <thead className="sticky top-0 bg-surface-card z-10">
               <tr className="text-content-muted text-left">
                 <th className="px-2 py-1 font-normal">Path</th>

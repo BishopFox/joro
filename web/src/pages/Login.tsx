@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
+import Button from '../components/ui/Button'
 import { Settings, useSettingsStore } from '../stores/settingsStore'
 
 interface Props {
@@ -81,24 +82,21 @@ export default function Login({ onAuthenticated }: Props) {
           <p className="text-semantic-error text-xs">{error}</p>
         )}
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full px-4 py-2 bg-accent-secondary text-black text-xs font-semibold rounded hover:bg-accent-secondary-hover disabled:opacity-50"
-        >
+        <Button type="submit" variant="secondary" className="w-full" loading={loading} disabled={loading}>
           {loading ? 'Connecting...' : 'Connect'}
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="subtle"
+          className="w-full"
           onClick={() => {
             localStorage.removeItem('joro-setup-mode')
             window.location.reload()
           }}
-          className="w-full text-content-muted text-xs hover:text-content-secondary"
         >
           Back to setup
-        </button>
+        </Button>
       </form>
     </div>
   )

@@ -85,7 +85,7 @@ export default function RuleTableSection({
           {subtitle && <span className="text-[10px] text-content-muted">· {subtitle}</span>}
         </div>
       )}
-      <table className="w-full text-xs">
+      <table className="w-full text-xs font-mono">
         <thead className="bg-surface-card text-content-muted uppercase">
           <tr>
             <th className="px-2 py-1 w-8" />

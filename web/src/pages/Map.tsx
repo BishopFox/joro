@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { b64DecodeLatin1 as b64Decode } from '../lib/bytes'
+import { methodColor } from '../lib/httpColors'
 import { useNavigate } from 'react-router'
-import CodeMirror from '@uiw/react-codemirror'
-import { EditorView } from '@codemirror/view'
-import { oneDark } from '@codemirror/theme-one-dark'
 import { api } from '../lib/api'
 import type { SitemapHost, SitemapEndpoint, SitemapVariant, Tech } from '../lib/api'
 import { useTechStore } from '../stores/techStore'
@@ -13,8 +12,11 @@ import { ResponseRender, usePrettyJson } from '../components/ResponseRender'
 import LensOutput from '../components/LensOutput'
 import TabButton from '../components/TabButton'
 import { useLenses } from '../lib/lenses'
-import { useResizable } from '../lib/useResizable'
 import ContextMenu from '../components/ContextMenu'
+import SplitPane from '../components/ui/SplitPane'
+import ReqRespView from '../components/ui/ReqRespView'
+import RawView from '../components/ui/RawView'
+import type { FilterChip } from '../components/ui/FilterBar'
 import { initiateScan, fingerprintHosts } from '../lib/scanMenu'
 import { useScanOptionsStore } from '../stores/scanOptionsStore'
 import ConfirmModal from '../components/ConfirmModal'
@@ -30,17 +32,6 @@ import SitemapFilterModal, { emptySitemapFilter, hasModalFilters } from '../comp
 import type { SitemapFilter } from '../components/SitemapFilterModal'
 import { buildStatusExpr } from '../lib/requestFilters'
 
-const METHOD_COLORS: Record<string, string> = {
-  GET: 'text-semantic-success',
-  POST: 'text-semantic-info',
-  PUT: 'text-semantic-warning',
-  DELETE: 'text-semantic-error',
-  PATCH: 'text-semantic-special',
-}
-
-function b64Decode(s: string) {
-  try { return atob(s) } catch { return s }
-}
 
 // A sitemap host node's origin is a full origin URL; the host menu wants the bare host.
 function hostFromOrigin(origin: string): string {
@@ -117,8 +108,6 @@ export default function Map() {
   const [confirmDelete, setConfirmDelete] = useState<DeleteTarget | null>(null)
 
   // Resizable splits.
-  const mainSplit = useResizable('horizontal', 0.35)
-  const detailSplit = useResizable('horizontal', 0.5)
 
   // Translate filter state into query params (empty values are dropped by the
   // API client). Content search covers URL + raw request/response bytes.
@@ -169,6 +158,21 @@ export default function Map() {
   }, [total, fetchSitemap])
 
   const filtersActive = hasModalFilters(filter) || filter.content !== ''
+
+  // The modal-managed filters surface as always-visible chips, so an active filter is never
+  // hidden behind the modal's dot. Clearing a chip resets just that field. The inline search
+  // (content/contentRegex) has its own always-visible box, so it is not chipped.
+  const modalChips: FilterChip[] = []
+  if (filter.host) modalChips.push({ key: 'host', label: `Host: ${filter.host}`, onClear: () => patchFilter({ host: '' }) })
+  if (filter.methods.length) modalChips.push({ key: 'method', label: `Method: ${filter.methods.join(', ')}`, onClear: () => patchFilter({ methods: [] }) })
+  if (filter.statusClasses.length || filter.statusCodes)
+    modalChips.push({
+      key: 'status',
+      label: `Status: ${[...filter.statusClasses, filter.statusCodes].filter(Boolean).join(', ')}`,
+      onClear: () => patchFilter({ statusClasses: [], statusCodes: '' }),
+    })
+  if (filter.contentTypes.length) modalChips.push({ key: 'ctype', label: `Type: ${filter.contentTypes.join(', ')}`, onClear: () => patchFilter({ contentTypes: [] }) })
+  if (filter.scopeOnly) modalChips.push({ key: 'scope', label: 'In scope', onClear: () => patchFilter({ scopeOnly: false }) })
 
   function toggleHost(origin: string) {
     setExpandedHosts((prev) => {
@@ -301,9 +305,14 @@ export default function Map() {
   }
 
   return (
-    <div className="flex flex-1 min-h-0" ref={mainSplit.containerRef}>
-      {/* Left: Tree panel */}
-      <div className="flex flex-col min-h-0 overflow-hidden" style={{ flex: mainSplit.fraction }}>
+    <div className="flex flex-1 min-h-0">
+      <SplitPane
+        direction="horizontal"
+        className="flex-1"
+        persistId="map-main"
+        defaultFraction={0.35}
+        first={
+          <>
         {/* Top bar */}
         <div className="flex items-center gap-2 px-3 py-2 border-b border-border bg-surface-card shrink-0">
           <span className="text-xs font-semibold uppercase tracking-wide text-content-muted shrink-0">Site Map</span>
@@ -337,16 +346,27 @@ export default function Map() {
             </button>
           </Tooltip>
         </div>
-        <div className="flex items-center gap-2 px-3 py-1 border-b border-border bg-surface-card shrink-0">
-          <span className="text-[10px] text-content-secondary">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1 border-b border-border bg-surface-card shrink-0">
+          <span className="text-[10px] text-content-secondary shrink-0">
             {hosts.length} {hosts.length === 1 ? 'host' : 'hosts'} &middot; {totalEndpoints} {totalEndpoints === 1 ? 'endpoint' : 'endpoints'}
           </span>
+          {modalChips.map((c) => (
+            <span
+              key={c.key}
+              className="inline-flex items-center gap-1 pl-1.5 pr-1 py-px rounded-sm bg-surface-input text-content-secondary text-[10px] font-medium"
+            >
+              {c.label}
+              <button onClick={c.onClear} aria-label="Clear filter" className="flex items-center text-content-muted hover:text-content-primary">
+                <X size={10} />
+              </button>
+            </span>
+          ))}
           {filtersActive && (
             <button
               onClick={() => setFilter(emptySitemapFilter)}
-              className="text-[10px] text-content-muted hover:text-content-primary ml-auto"
+              className="text-[10px] text-content-muted hover:text-content-primary ml-auto shrink-0"
             >
-              Clear
+              Clear all
             </button>
           )}
         </div>
@@ -445,7 +465,7 @@ export default function Map() {
                                 <span className="text-xs text-content-primary font-mono">{ep.path || '/'}</span>
                                 <span className="flex items-center gap-1 ml-1">
                                   {ep.methods.map((m) => (
-                                    <span key={m} className={`text-[10px] font-bold ${METHOD_COLORS[m] ?? 'text-content-secondary'}`}>{m}</span>
+                                    <span key={m} className={`text-[10px] font-bold ${methodColor(m)}`}>{m}</span>
                                   ))}
                                 </span>
                                 <span className="text-[10px] text-content-muted ml-auto">({ep.count})</span>
@@ -514,47 +534,38 @@ export default function Map() {
             })}
           </div>
         </div>
-      </div>
-
-      {/* Drag handle */}
-      <div className="drag-handle-h" {...mainSplit.handleProps} />
-
-      {/* Right: Detail panel */}
-      <div className="flex flex-col min-h-0 overflow-hidden" style={{ flex: 1 - mainSplit.fraction }}>
-        {selectedNode ? (
-          <ParamInventory
-            key={`${selectedNode.origin}${selectedNode.path ?? ''}`}
-            origin={selectedNode.origin}
-            path={selectedNode.path}
-            filters={params}
-          />
-        ) : selectedDetail ? (
-          <div
-            className="flex flex-1 min-h-0"
-            ref={detailSplit.containerRef}
-            onContextMenu={(e) => {
-              if (!selectedDetail) return
-              e.preventDefault()
-              setDetailMenu({ x: e.clientX, y: e.clientY })
-            }}
-          >
-            {/* Request panel */}
-            <div className="flex flex-col min-h-0 overflow-hidden" style={{ flex: detailSplit.fraction }}>
-              <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border bg-surface-card shrink-0">
-                <span className="text-xs font-semibold text-content-primary">Request</span>
-                <div className="flex items-center gap-0.5 ml-2">
-                  <TabButton active={reqTab === 'raw'} onClick={() => setReqTab('raw')}>
-                    Raw
-                  </TabButton>
-                  <TabButton active={reqTab === 'params'} onClick={() => setReqTab('params')}>
-                    Parameters
-                  </TabButton>
-                </div>
-                <div className="flex items-center gap-1 ml-auto">
-                  {reqTab === 'raw' && (
+          </>
+        }
+        second={
+          selectedNode ? (
+            <ParamInventory
+              key={`${selectedNode.origin}${selectedNode.path ?? ''}`}
+              origin={selectedNode.origin}
+              path={selectedNode.path}
+              filters={params}
+            />
+          ) : selectedDetail ? (
+            <ReqRespView
+              className="flex-1"
+              persistId="map-detail"
+              defaultFraction={0.5}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                setDetailMenu({ x: e.clientX, y: e.clientY })
+              }}
+              request={{
+                title: 'Request',
+                tabs: (
+                  <>
+                    <TabButton active={reqTab === 'raw'} onClick={() => setReqTab('raw')}>Raw</TabButton>
+                    <TabButton active={reqTab === 'params'} onClick={() => setReqTab('params')}>Parameters</TabButton>
+                  </>
+                ),
+                actions:
+                  reqTab === 'raw' ? (
                     <Tooltip content="Line wrapping">
                       <button
-                        onClick={() => setWrapReq(w => !w)}
+                        onClick={() => setWrapReq((w) => !w)}
                         className={`w-6 h-5 flex items-center justify-center rounded-sm leading-none ${
                           wrapReq ? 'bg-accent text-content-primary' : 'bg-surface-input text-content-secondary hover:bg-surface-hover'
                         }`}
@@ -562,55 +573,33 @@ export default function Map() {
                         <WrapText size={12} />
                       </button>
                     </Tooltip>
-                  )}
-                </div>
-              </div>
-              <div className="flex-1 relative min-h-0">
-                {reqTab === 'params' ? (
-                  <RequestParams requestId={selectedDetail.id} />
-                ) : (
-                  <div className="absolute inset-0 overflow-hidden">
-                    <CodeMirror
-                      value={b64Decode(selectedDetail.reqRaw)}
-                      theme={oneDark}
-                      readOnly={true}
-                      height="100%"
-                      extensions={wrapReq ? [EditorView.lineWrapping] : []}
-                      basicSetup={{ lineNumbers: true, foldGutter: false }}
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Drag handle */}
-            <div className="drag-handle-h" {...detailSplit.handleProps} />
-
-            {/* Response panel */}
-            <div className="flex flex-col min-h-0 overflow-hidden" style={{ flex: 1 - detailSplit.fraction }}>
-              <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border bg-surface-card shrink-0">
-                <span className="text-xs font-semibold text-content-primary">Response</span>
-                <div className="flex items-center gap-0.5 ml-2">
-                  <TabButton active={activeRespTab === 'raw'} onClick={() => setRespTab('raw')}>
-                    Raw
-                  </TabButton>
-                  <TabButton active={activeRespTab === 'render'} onClick={() => setRespTab('render')}>
-                    Render
-                  </TabButton>
-                  <TabButton active={activeRespTab === 'echo'} onClick={() => setRespTab('echo')}>
-                    Reflections
-                  </TabButton>
-                  {respLenses.map((l) => (
-                    <TabButton key={l.id} active={activeRespTab === l.id} onClick={() => setRespTab(l.id)}>
-                      {l.lens!.label}
-                    </TabButton>
-                  ))}
-                </div>
-                <div className="flex items-center gap-1 ml-auto">
-                  {activeRespTab === 'raw' ? (
+                  ) : null,
+                body:
+                  reqTab === 'params' ? (
+                    <RequestParams requestId={selectedDetail.id} />
+                  ) : (
+                    <RawView value={b64Decode(selectedDetail.reqRaw)} wrap={wrapReq} readOnly />
+                  ),
+              }}
+              response={{
+                title: 'Response',
+                tabs: (
+                  <>
+                    <TabButton active={activeRespTab === 'raw'} onClick={() => setRespTab('raw')}>Raw</TabButton>
+                    <TabButton active={activeRespTab === 'render'} onClick={() => setRespTab('render')}>Render</TabButton>
+                    <TabButton active={activeRespTab === 'echo'} onClick={() => setRespTab('echo')}>Reflections</TabButton>
+                    {respLenses.map((l) => (
+                      <TabButton key={l.id} active={activeRespTab === l.id} onClick={() => setRespTab(l.id)}>
+                        {l.lens!.label}
+                      </TabButton>
+                    ))}
+                  </>
+                ),
+                actions:
+                  activeRespTab === 'raw' ? (
                     <Tooltip content="Line wrapping">
                       <button
-                        onClick={() => setWrapResp(w => !w)}
+                        onClick={() => setWrapResp((w) => !w)}
                         className={`w-6 h-5 flex items-center justify-center rounded-sm leading-none ${
                           wrapResp ? 'bg-accent text-content-primary' : 'bg-surface-input text-content-secondary hover:bg-surface-hover'
                         }`}
@@ -629,53 +618,42 @@ export default function Map() {
                         {'{ }'}
                       </button>
                     </Tooltip>
-                  ) : null}
-                </div>
-              </div>
-              <div className="flex-1 relative min-h-0">
-                {activeRespTab === 'raw' ? (
-                  <div className="absolute inset-0 overflow-hidden">
-                    <CodeMirror
-                      value={b64Decode(selectedDetail.respRaw)}
-                      theme={oneDark}
-                      readOnly={true}
-                      height="100%"
-                      extensions={wrapResp ? [EditorView.lineWrapping] : []}
-                      basicSetup={{ lineNumbers: true, foldGutter: false }}
+                  ) : null,
+                body:
+                  activeRespTab === 'raw' ? (
+                    <RawView value={b64Decode(selectedDetail.respRaw)} wrap={wrapResp} readOnly />
+                  ) : activeRespTab === 'echo' ? (
+                    // Before the respRaw guard: a message with no response body still has an
+                    // answer, and it is not a blank pane.
+                    <EchoRequestPane requestId={selectedDetail.id} />
+                  ) : !selectedDetail.respRaw ? null : activeRespTab === 'render' ? (
+                    <ResponseRender raw={b64Decode(selectedDetail.respRaw)} prettyJson={prettyJson} />
+                  ) : (
+                    <LensOutput
+                      scriptId={activeRespTab}
+                      part="response"
+                      raw={b64Decode(selectedDetail.respRaw)}
+                      meta={{
+                        host: selectedDetail.host,
+                        url: selectedDetail.url,
+                        status: selectedDetail.statusCode,
+                        contentType: selectedDetail.contentType,
+                      }}
                     />
-                  </div>
-                ) : activeRespTab === 'echo' ? (
-                  // Before the respRaw guard: a message with no response body
-                  // still has an answer, and it is not a blank pane.
-                  <EchoRequestPane requestId={selectedDetail.id} />
-                ) : !selectedDetail.respRaw ? null : activeRespTab === 'render' ? (
-                  <ResponseRender raw={b64Decode(selectedDetail.respRaw)} prettyJson={prettyJson} />
-                ) : (
-                  <LensOutput
-                    scriptId={activeRespTab}
-                    part="response"
-                    raw={b64Decode(selectedDetail.respRaw)}
-                    meta={{
-                      host: selectedDetail.host,
-                      url: selectedDetail.url,
-                      status: selectedDetail.statusCode,
-                      contentType: selectedDetail.contentType,
-                    }}
-                  />
-                )}
-              </div>
+                  ),
+              }}
+            />
+          ) : (
+            <div className="flex-1 flex items-center justify-center text-content-muted text-sm">
+              {loadingDetail
+                ? 'Loading...'
+                : detailError
+                  ? detailError
+                  : 'Select an endpoint for request details, or its sliders icon for parameters'}
             </div>
-          </div>
-        ) : (
-          <div className="flex-1 flex items-center justify-center text-content-muted text-sm">
-            {loadingDetail
-              ? 'Loading...'
-              : detailError
-                ? detailError
-                : 'Select an endpoint for request details, or its sliders icon for parameters'}
-          </div>
-        )}
-      </div>
+          )
+        }
+      />
 
       {showFilters && (
         <SitemapFilterModal

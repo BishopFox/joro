@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 import { AlertTriangle, Check, KeyRound, Unlock } from 'lucide-react'
 import type { AutomationProfile, AutomationToken, AutomationTokenInput, Capability } from '../lib/api'
 import GrantPicker from './GrantPicker'
@@ -24,6 +26,7 @@ export default function AutomationTokenModal({
   onSubmit,
   onClose,
 }: Props) {
+  const titleId = useId()
   const editing = !!token
   const [name, setName] = useState(token?.name ?? '')
   const [grants, setGrants] = useState<string[]>(token?.grants ?? [])
@@ -81,12 +84,9 @@ export default function AutomationTokenModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50" onClick={onClose}>
-      <div
-        className="bg-surface-card border border-border rounded p-4 w-[42rem] max-h-[85vh] overflow-y-auto space-y-3"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-sm font-semibold">
+    <ModalShell onClose={onClose} zIndexClass="z-[60]" widthClass="max-w-[42rem]" labelledBy={titleId}>
+      <div className="overflow-y-auto p-4 space-y-3">
+        <h3 id={titleId} className="text-sm font-semibold">
           {editing ? <>Edit <Redacted value={token!.name} kind="identity" /></> : 'New automation token'}
         </h3>
 
@@ -211,19 +211,19 @@ export default function AutomationTokenModal({
         {err && <p className="text-semantic-error text-xs">{err}</p>}
 
         <div className="flex justify-end gap-2 pt-1">
-          <button onClick={onClose} className="text-xs px-3 py-1 rounded-sm border border-border hover:bg-surface-hover">
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
             onClick={submit}
             disabled={busy || !name.trim() || grants.length === 0}
-            className="text-xs px-3 py-1 rounded-sm bg-accent-secondary text-black font-semibold disabled:opacity-40 inline-flex items-center gap-1.5"
+            icon={<Check size={13} strokeWidth={2.2} aria-hidden="true" />}
           >
-            <Check size={13} strokeWidth={2.2} aria-hidden="true" />
             {editing ? 'Save' : 'Create token'}
-          </button>
+          </Button>
         </div>
       </div>
-    </div>
+    </ModalShell>
   )
 }

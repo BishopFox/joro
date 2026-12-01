@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { X, Inbox } from 'lucide-react'
+import { methodColor } from '../lib/httpColors'
+import Button from '../components/ui/Button'
 import FlaggedRequestModal from '../components/FlaggedRequestModal'
 import type { FlaggedRequest } from '../stores/teamFlaggedStore'
 import { StagedRequest, useDeadDropStore } from '../stores/deadDropStore'
@@ -14,16 +16,6 @@ import {
 import { useSettingsStore } from '../stores/settingsStore'
 import { useToastStore } from '../stores/toastStore'
 
-function methodColor(method: string): string {
-  const colors: Record<string, string> = {
-    GET: 'text-semantic-success',
-    POST: 'text-semantic-info',
-    PUT: 'text-semantic-warning',
-    DELETE: 'text-semantic-error',
-    PATCH: 'text-semantic-special',
-  }
-  return colors[method] ?? 'text-content-secondary'
-}
 
 function statusColor(code: number): string {
   if (code === 0) return 'text-content-muted'
@@ -152,20 +144,12 @@ export default function DeadDrop() {
                 Staged ({staged.length})
               </span>
               <div className="ml-auto flex items-center gap-1.5">
-                <button
-                  onClick={exportFile}
-                  disabled={staged.length === 0}
-                  className="px-3 py-1 bg-accent-tertiary text-black text-xs font-medium rounded hover:bg-accent-tertiary-hover disabled:opacity-40 disabled:cursor-not-allowed"
-                >
+                <Button variant="forward" size="sm" onClick={exportFile} disabled={staged.length === 0}>
                   Export .jord
-                </button>
-                <button
-                  onClick={clear}
-                  disabled={staged.length === 0}
-                  className="px-2 py-1 text-content-secondary hover:text-semantic-error text-xs disabled:opacity-40 disabled:cursor-not-allowed"
-                >
+                </Button>
+                <Button variant="subtle" size="sm" onClick={clear} disabled={staged.length === 0}>
                   Clear
-                </button>
+                </Button>
               </div>
             </div>
             <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -254,19 +238,13 @@ export default function DeadDrop() {
               Imported{imported ? ` (${imported.items.length})` : ''}
             </span>
             <div className="ml-auto flex items-center gap-1.5">
-              <button
-                onClick={importFile}
-                className="px-3 py-1 bg-accent-secondary text-black text-xs font-medium rounded hover:bg-accent-secondary-hover"
-              >
+              <Button variant="secondary" size="sm" onClick={importFile}>
                 Import .jord
-              </button>
+              </Button>
               {imported && (
-                <button
-                  onClick={() => setImported(null)}
-                  className="px-2 py-1 text-content-secondary hover:text-content-primary text-xs"
-                >
+                <Button variant="subtle" size="sm" onClick={() => setImported(null)}>
                   Close
-                </button>
+                </Button>
               )}
             </div>
           </div>

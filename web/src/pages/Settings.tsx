@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../lib/api'
 import type { PluginInfo } from '../lib/api'
 import ProjectBrowser from '../components/ProjectBrowser'
+import Button from '../components/ui/Button'
+import { Group, Rows, Row, SubLabel, ValueChip } from '../components/ui/SettingsSection'
+import { THEMES, applyTheme } from '../lib/themes'
+import { asSettingsPanel } from '../lib/settingsPanels'
+import { useDensityStore } from '../stores/densityStore'
 import AutomationSettings from '../components/AutomationSettings'
 import WebhookSettings from '../components/webhooks/WebhookSettings'
 import FeedsSettings from '../components/FeedsSettings'
@@ -20,27 +25,6 @@ import { getBrowserPrefs, setBrowserPrefs } from '../lib/browserPrefs'
 import { NAV } from '../lib/nav'
 import { useStreamerStore } from '../stores/streamerStore'
 import { Settings as SettingsIcon, Palette, Folder, AppWindow, Blocks, Bot, Webhook, Rss } from 'lucide-react'
-
-const THEMES = [
-  { value: 'aomori', label: 'Aomori' },
-  { value: 'bishop-fox', label: 'Bishop Fox' },
-  { value: 'earth', label: 'Earth' },
-  { value: 'fukuoka', label: 'Fukuoka' },
-  { value: 'hirosaki', label: 'Hirosaki' },
-  { value: 'hotdogstand', label: 'Hot Dog Stand' },
-  { value: 'miami', label: 'Miami' },
-  { value: 'midori', label: 'Midori' },
-  { value: 'mirai', label: 'Mirai' },
-  { value: 'morioka', label: 'Morioka' },
-  { value: 'nagoya', label: 'Nagoya' },
-  { value: 'nambu', label: 'Nambu' },
-  { value: 'okinawa', label: 'Okinawa' },
-  { value: 'osaka', label: 'Osaka' },
-  { value: 'purple', label: 'Purple' },
-  { value: 'sendai', label: 'Sendai' },
-  { value: 'takara', label: 'Takara' },
-  { value: 'tokyo', label: 'Tokyo' },
-]
 
 type Category = 'project' | 'general' | 'appearance' | 'testing' | 'plugins' | 'automation' | 'webhooks' | 'feeds'
 
@@ -95,19 +79,24 @@ export default function SettingsPage() {
 
   const location = useLocation()
   const navigate = useNavigate()
-  const [category, setCategory] = useState<Category>(
-    () => ((location.state as { category?: Category } | null)?.category) || 'general'
-  )
+  const [searchParams, setSearchParams] = useSearchParams()
 
-  // Deep-link from the header project dropdown ("Manage…"): open a specific
-  // sub-menu, then clear the nav state so a reload/back doesn't re-pin it.
+  // The chosen panel rides in the URL (?panel=appearance), so it is shareable and
+  // back-button-safe and the command palette can jump straight to one. An unknown
+  // value falls back to General.
+  const category: Category = (asSettingsPanel(searchParams.get('panel')) as Category) || 'general'
+  const setCategory = (c: Category) => setSearchParams({ panel: c })
+
+  // Legacy deep-link from the header project dropdown ("Manage…") still arrives as
+  // nav state; translate it into the URL param, then clear the state so a
+  // reload/back doesn't re-pin it.
   useEffect(() => {
     const cat = (location.state as { category?: Category } | null)?.category
     if (cat) {
-      setCategory(cat)
-      navigate('/settings', { replace: true, state: {} })
+      navigate('/settings?panel=' + cat, { replace: true, state: {} })
     }
-  }, [location.state, navigate])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state])
 
   // Update check state
   const [checking, setChecking] = useState(false)
@@ -149,6 +138,8 @@ export default function SettingsPage() {
   const [maxRequests, setMaxRequests] = useState(5000)
   const [unknownPluginStatesNotice, setUnknownPluginStatesNotice] = useState<string[]>([])
   const streamerOn = useStreamerStore((s) => s.enabled)
+  const density = useDensityStore((s) => s.density)
+  const setDensity = useDensityStore((s) => s.setDensity)
   const [theme, setTheme] = useState(() => {
     return localStorage.getItem('joro-theme') || document.documentElement.getAttribute('data-theme') || 'bishop-fox'
   })
@@ -316,12 +307,9 @@ export default function SettingsPage() {
                   <div className="flex items-center justify-end gap-2 pt-2.5">
                     {error && <span className="text-semantic-error text-[11px] mr-auto truncate">{error}</span>}
                     {saved && <span className="text-semantic-success text-[11px]">Saved!</span>}
-                    <button
-                      onClick={save}
-                      className="px-2.5 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-[11px] font-semibold"
-                    >
+                    <Button variant="secondary" size="sm" onClick={save}>
                       Save
-                    </button>
+                    </Button>
                   </div>
                 </Group>
 
@@ -381,7 +369,9 @@ export default function SettingsPage() {
                         </span>
                       }
                     >
-                      <button
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         onClick={async () => {
                           setCheckError('')
                           setJustChecked(false)
@@ -397,11 +387,11 @@ export default function SettingsPage() {
                             setChecking(false)
                           }
                         }}
+                        loading={checking}
                         disabled={checking}
-                        className="px-2.5 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-[11px] font-semibold disabled:opacity-60"
                       >
                         {checking ? 'Checking…' : 'Check now'}
-                      </button>
+                      </Button>
                     </Row>
                   </Rows>
                 </Group>
@@ -422,9 +412,7 @@ export default function SettingsPage() {
                     setSocksPassword(st.socksPassword || '')
                     setSocksDns(st.socksDns || false)
                     if (st.theme) {
-                      setTheme(st.theme)
-                      document.documentElement.setAttribute('data-theme', st.theme)
-                      localStorage.setItem('joro-theme', st.theme)
+                      setTheme(applyTheme(st.theme))
                     }
                     if (Array.isArray(st.hiddenTabs)) {
                       useHiddenTabsStore.getState().setHiddenTabs(st.hiddenTabs)
@@ -453,10 +441,7 @@ export default function SettingsPage() {
                   <select
                     value={theme}
                     onChange={(e) => {
-                      const t = e.target.value
-                      setTheme(t)
-                      document.documentElement.setAttribute('data-theme', t)
-                      localStorage.setItem('joro-theme', t)
+                      setTheme(applyTheme(e.target.value))
                     }}
                     className={inputCls}
                   >
@@ -464,6 +449,21 @@ export default function SettingsPage() {
                       <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
                   </select>
+                </Row>
+                <Row label="Density" title="Scale the whole interface up or down">
+                  <div className="flex rounded-sm overflow-hidden border border-border-subtle text-[11px]">
+                    {(['comfortable', 'compact'] as const).map((d) => (
+                      <button
+                        key={d}
+                        onClick={() => setDensity(d)}
+                        className={`px-2.5 py-1 capitalize ${
+                          density === d ? 'bg-accent text-content-primary' : 'text-content-secondary hover:bg-surface-hover'
+                        }`}
+                      >
+                        {d}
+                      </button>
+                    ))}
+                  </div>
                 </Row>
               </Group>
 
@@ -536,20 +536,19 @@ export default function SettingsPage() {
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5 mb-2">
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={clearTestingBrowserCookies}
+                    loading={clearingCookies}
                     disabled={clearingCookies}
                     title="Clears cookies for this project's testing-browser profile only. Close the browser first."
-                    className="px-2.5 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-[11px] font-semibold disabled:opacity-50"
                   >
                     {clearingCookies ? 'Clearing…' : 'Clear Cookies'}
-                  </button>
-                  <button
-                    onClick={() => setShowHealthCheck(true)}
-                    className="px-2.5 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-[11px] font-semibold"
-                  >
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setShowHealthCheck(true)}>
                     Setup Check
-                  </button>
+                  </Button>
                   <a
                     href={api.caCertURL()}
                     download="joro-ca.crt"
@@ -587,40 +586,7 @@ export default function SettingsPage() {
 }
 
 // --- Presentational helpers ---
-
-// Group is a borderless titled sub-section rendered inside the content card.
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="py-5 first:pt-0 last:pb-0">
-      <div className="flex items-center gap-2 mb-2">
-        <span className="w-1 h-3 rounded-full bg-accent-secondary shrink-0" />
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-muted">{title}</h3>
-      </div>
-      {children}
-    </section>
-  )
-}
-
-function Rows({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-border-subtle">{children}</div>
-}
-
-function Row({ label, title, children }: { label: ReactNode; title?: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-1.5" title={title}>
-      <span className="text-xs text-content-secondary min-w-0 truncate">{label}</span>
-      <div className="shrink-0 flex items-center gap-2">{children}</div>
-    </div>
-  )
-}
-
-function SubLabel({ children }: { children: ReactNode }) {
-  return <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-content-muted mt-2.5 mb-1.5">{children}</div>
-}
-
-function ValueChip({ children }: { children: ReactNode }) {
-  return <code className="font-mono text-[11px] bg-surface-input text-content-primary px-1.5 py-0.5 rounded-sm">{children}</code>
-}
+// Group/Rows/Row/SubLabel/ValueChip now live in components/ui/SettingsSection.
 
 function ConfigSection({ configs, active, onSave, onLoad }: {
   configs: string[]

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { Settings, useSettingsStore } from '../stores/settingsStore'
 import HealthCheck from '../components/HealthCheck'
+import Button from '../components/ui/Button'
 
 interface Props {
   onSetupComplete: (mode: 'local' | 'remote') => void
@@ -88,12 +89,9 @@ export default function Setup({ onSetupComplete }: Props) {
               Run Joro as a local intercepting proxy. No authentication required.
               Organize your work into projects from the header once you're in.
             </p>
-            <button
-              onClick={() => setStep('health')}
-              className="w-full px-4 py-2 bg-accent-tertiary text-black text-xs font-semibold rounded hover:bg-accent-tertiary-hover"
-            >
+            <Button variant="forward" className="w-full" onClick={() => setStep('health')}>
               Continue
-            </button>
+            </Button>
           </div>
 
           {/* Remote Listener */}
@@ -143,13 +141,9 @@ export default function Setup({ onSetupComplete }: Props) {
               <p className="text-semantic-error text-xs">{error}</p>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full px-4 py-2 bg-accent-secondary text-black text-xs font-semibold rounded hover:bg-accent-secondary-hover disabled:opacity-50"
-            >
+            <Button type="submit" variant="secondary" className="w-full" loading={loading} disabled={loading}>
               {loading ? 'Connecting...' : 'Connect'}
-            </button>
+            </Button>
           </form>
 
           {/* Load Config */}
@@ -192,7 +186,9 @@ export default function Setup({ onSetupComplete }: Props) {
             )}
 
             <div className="flex-1" />
-            <button
+            <Button
+              variant="forward"
+              loading={configLoading}
               disabled={(!selectedUserConfig && !selectedProjectConfig) || configLoading}
               onClick={async () => {
                 setConfigLoading(true)
@@ -216,10 +212,10 @@ export default function Setup({ onSetupComplete }: Props) {
                   setConfigLoading(false)
                 }
               }}
-              className="w-full px-4 py-2 bg-accent-tertiary text-black text-xs font-semibold rounded hover:bg-accent-tertiary-hover disabled:opacity-50"
+              className="w-full"
             >
               {configLoading ? 'Loading...' : 'Load & Start'}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

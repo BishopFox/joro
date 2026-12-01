@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Check, Loader2, X } from 'lucide-react'
 import { api } from '../../lib/api'
+import Button from '../ui/Button'
 import { b64DecodeUTF8 } from '../../lib/bytes'
 import type {
   Chain, ChainBindProposal, ChainBinding, ChainSource, ChainSourceKind,
@@ -208,13 +209,9 @@ export default function ChainBinder({ chain, fromStep, valueB64, onCancel, onAcc
             ))}
 
             <div className="flex items-center gap-2 pt-0.5">
-              <button
-                className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-accent-secondary text-black disabled:opacity-40"
-                disabled={acceptable.length === 0}
-                onClick={accept}
-              >
-                <Check size={12} /> Bind{acceptable.length > 1 ? ` ${acceptable.length} steps` : ''}
-              </button>
+              <Button variant="secondary" size="sm" icon={<Check size={12} />} disabled={acceptable.length === 0} onClick={accept}>
+                Bind{acceptable.length > 1 ? ` ${acceptable.length} steps` : ''}
+              </Button>
               <button className="text-xs text-content-muted hover:text-content-primary" onClick={onCancel}>
                 Cancel
               </button>

@@ -78,7 +78,7 @@ export function EchoRequestPane({ requestId }: { requestId: string }) {
         )}
         {rep.truncated && <span> · truncated</span>}
       </div>
-      <table className="w-full text-xs">
+      <table className="w-full text-xs font-mono">
         <thead className="text-left text-content-muted">
           <tr className="border-b border-border-subtle">
             <th className="px-2 py-1 font-normal">Parameter</th>

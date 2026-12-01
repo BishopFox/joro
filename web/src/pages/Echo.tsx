@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Play, RefreshCw, ShieldAlert, Square, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
-import { useResizable } from '../lib/useResizable'
+import SplitPane from '../components/ui/SplitPane'
+import Button from '../components/ui/Button'
+import DataTable, { type Column } from '../components/ui/DataTable'
 import { useToastStore } from '../stores/toastStore'
 import { buildEchoQuery, useEchoStore } from '../stores/echoStore'
 import MultiSelectDropdown from '../components/MultiSelectDropdown'
@@ -27,7 +29,6 @@ function formatTime(ts: string): string {
 export default function Echo() {
   const store = useEchoStore()
   const addToast = useToastStore((s) => s.addToast)
-  const vSplit = useResizable('vertical', 0.55)
   const [busy, setBusy] = useState(false)
 
   const {
@@ -112,6 +113,59 @@ export default function Echo() {
     }
   }
 
+  // Columns for the shared DataTable. The reflection map is a server-side aggregate with no
+  // sort endpoint, so columns are unsorted (as before); the table gains the shared sticky
+  // header, selection and scroll grammar, and a real flex split replaces the height-percent
+  // sizing this page used alone.
+  const columns: Column<(typeof items)[number]>[] = [
+    {
+      key: 'param',
+      header: 'Parameter',
+      cellClassName: 'max-w-[16rem] truncate text-content-secondary',
+      cell: (e) => (
+        <span title={`${e.name}${e.exampleUrl ? `\n${e.exampleUrl}` : ''}`}>
+          {e.breakouts > 0 && <ShieldAlert size={12} className="mr-1 inline text-semantic-error" />}
+          {prettyParamName(e.source, e.name)}
+        </span>
+      ),
+    },
+    { key: 'source', header: 'Source', cellClassName: 'text-content-muted', cell: (e) => SOURCE_LABELS[e.source] ?? e.source },
+    { key: 'host', header: 'Host', cellClassName: 'max-w-[12rem] truncate text-content-muted', cell: (e) => e.host },
+    {
+      key: 'example',
+      header: 'Example',
+      cellClassName: 'max-w-[12rem] truncate font-mono text-content-secondary',
+      cell: (e) => (
+        <span title={e.exampleValue}>{e.exampleValue || <span className="text-content-muted">&mdash;</span>}</span>
+      ),
+    },
+    {
+      key: 'sinks',
+      header: 'Lands in',
+      cell: (e) => (
+        <div className="flex flex-wrap gap-1">
+          {e.sinks.slice(0, 4).map((s, i) => (
+            <EchoSinkPill key={i} sink={s} />
+          ))}
+          {e.sinks.length > 4 && <span className="text-[11px] text-content-muted">+{e.sinks.length - 4}</span>}
+        </div>
+      ),
+    },
+    { key: 'observations', header: 'Seen', align: 'right', cellClassName: 'text-content-muted', cell: (e) => e.observations },
+    { key: 'distinct', header: 'Distinct', align: 'right', cellClassName: 'text-content-muted', cell: (e) => e.distinctValues },
+    { key: 'lastSeen', header: 'Last', cellClassName: 'text-content-muted', cell: (e) => formatTime(e.lastSeen) },
+  ]
+
+  const echoEmpty = (
+    <div className="px-2 py-8 text-center text-xs text-content-muted">
+      {!enabled
+        ? 'Reflection mapping is off. Switch it on, then browse through the proxy or run a backfill.'
+        : summary.params === 0
+          ? 'Nothing mapped yet - browse through the proxy, or run a backfill over captured history.'
+          : 'No parameters match the current filters.'}
+    </div>
+  )
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header */}
@@ -146,16 +200,15 @@ export default function Echo() {
               <span className="text-xs text-content-muted">
                 mapping {scan.scanned}/{scan.total}
               </span>
-              <button
-                className="inline-flex items-center gap-1 rounded bg-semantic-error-bg px-2 py-1 text-xs"
-                onClick={() => void api.echoCancelScan()}
-              >
-                <Square size={12} /> Stop
-              </button>
+              <Button variant="destructive" size="sm" icon={<Square size={12} />} onClick={() => void api.echoCancelScan()}>
+                Stop
+              </Button>
             </>
           ) : (
-            <button
-              className="inline-flex items-center gap-1 rounded bg-accent-secondary px-2 py-1 text-xs text-black hover:bg-accent-secondary-hover disabled:opacity-50"
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Play size={12} />}
               disabled={!enabled}
               title={
                 enabled
@@ -164,21 +217,15 @@ export default function Echo() {
               }
               onClick={() => void backfill()}
             >
-              <Play size={12} /> Backfill
-            </button>
+              Backfill
+            </Button>
           )}
-          <button
-            className="inline-flex items-center gap-1 rounded bg-surface-input px-2 py-1 text-xs text-content-secondary hover:bg-surface-hover"
-            onClick={() => invalidate()}
-          >
-            <RefreshCw size={12} /> Refresh
-          </button>
-          <button
-            className="inline-flex items-center gap-1 rounded bg-surface-input px-2 py-1 text-xs text-content-secondary hover:bg-surface-hover"
-            onClick={() => void clearMap()}
-          >
-            <Trash2 size={12} /> Clear
-          </button>
+          <Button variant="ghost" size="sm" icon={<RefreshCw size={12} />} onClick={() => invalidate()}>
+            Refresh
+          </Button>
+          <Button variant="ghost" size="sm" icon={<Trash2 size={12} />} onClick={() => void clearMap()}>
+            Clear
+          </Button>
         </div>
       </div>
 
@@ -235,93 +282,35 @@ export default function Echo() {
       </div>
 
       {/* Table + detail */}
-      <div ref={vSplit.containerRef} className="flex min-h-0 flex-1 flex-col">
-        <div className="overflow-auto" style={{ height: `${vSplit.fraction * 100}%` }}>
-          <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-surface-card">
-              <tr className="border-b border-border text-left text-content-muted">
-                <th className="px-2 py-1 font-normal">Parameter</th>
-                <th className="px-2 py-1 font-normal">Source</th>
-                <th className="px-2 py-1 font-normal">Host</th>
-                <th className="px-2 py-1 font-normal">Example</th>
-                <th className="px-2 py-1 font-normal">Lands in</th>
-                <th className="px-2 py-1 text-right font-normal">Seen</th>
-                <th className="px-2 py-1 text-right font-normal">Distinct</th>
-                <th className="px-2 py-1 font-normal">Last</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.length === 0 && !loading && (
-                <tr>
-                  <td colSpan={8} className="px-2 py-8 text-center text-xs text-content-muted">
-                    {!enabled
-                      ? 'Reflection mapping is off. Switch it on, then browse through the proxy or run a backfill.'
-                      : summary.params === 0
-                        ? 'Nothing mapped yet - browse through the proxy, or run a backfill over captured history.'
-                        : 'No parameters match the current filters.'}
-                  </td>
-                </tr>
-              )}
-              {items.map((e) => (
-                <tr
-                  key={e.id}
-                  className={`cursor-pointer border-b border-border-subtle hover:bg-surface-hover ${
-                    selected?.id === e.id ? 'bg-surface-hover' : ''
-                  }`}
-                  onClick={() => setSelected(e)}
-                >
-                  <td
-                    className="max-w-[16rem] truncate px-2 py-1 text-content-secondary"
-                    title={`${e.name}${e.exampleUrl ? `\n${e.exampleUrl}` : ''}`}
-                  >
-                    {e.breakouts > 0 && (
-                      <ShieldAlert size={12} className="mr-1 inline text-semantic-error" />
-                    )}
-                    {prettyParamName(e.source, e.name)}
-                  </td>
-                  <td className="px-2 py-1 text-content-muted">
-                    {SOURCE_LABELS[e.source] ?? e.source}
-                  </td>
-                  <td className="max-w-[12rem] truncate px-2 py-1 text-content-muted">{e.host}</td>
-                  <td
-                    className="max-w-[12rem] truncate px-2 py-1 font-mono text-content-secondary"
-                    title={e.exampleValue}
-                  >
-                    {e.exampleValue || <span className="text-content-muted">&mdash;</span>}
-                  </td>
-                  <td className="px-2 py-1">
-                    <div className="flex flex-wrap gap-1">
-                      {e.sinks.slice(0, 4).map((s, i) => (
-                        <EchoSinkPill key={i} sink={s} />
-                      ))}
-                      {e.sinks.length > 4 && (
-                        <span className="text-[11px] text-content-muted">
-                          +{e.sinks.length - 4}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-2 py-1 text-right text-content-muted">{e.observations}</td>
-                  <td className="px-2 py-1 text-right text-content-muted">{e.distinctValues}</td>
-                  <td className="px-2 py-1 text-content-muted">{formatTime(e.lastSeen)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="drag-handle-v" {...vSplit.handleProps} />
-
-        <div className="min-h-0 flex-1 overflow-hidden border-t border-border">
-          {selected ? (
+      <SplitPane
+        direction="vertical"
+        className="flex-1"
+        persistId="echo-main"
+        defaultFraction={0.55}
+        first={
+          <DataTable
+            columns={columns}
+            rows={items}
+            rowKey={(e) => e.id}
+            selectedKey={selected?.id ?? null}
+            onRowClick={setSelected}
+            keyboardNav
+            loading={loading}
+            emptyState={echoEmpty}
+            virtual
+          />
+        }
+        secondClassName="border-t border-border"
+        second={
+          selected ? (
             <EchoParamDetail entry={selected} />
           ) : (
             <div className="px-3 py-6 text-center text-xs text-content-muted">
               Select a parameter to see where its values came back.
             </div>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
     </div>
   )
 }

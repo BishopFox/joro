@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import type { ConfigField, PluginProviderStatus } from '../lib/api'
+import Button from './ui/Button'
 
 interface DynamicConfigFormProps {
   schema: ConfigField[]
@@ -42,12 +43,9 @@ export default function DynamicConfigForm({
           </span>
         ))}
         <div className="flex-1" />
-        <button
-          onClick={onDisconnect}
-          className="px-3 py-1.5 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary text-xs font-semibold"
-        >
+        <Button variant="destructive" onClick={onDisconnect}>
           Disconnect
-        </button>
+        </Button>
       </div>
     )
   }
@@ -111,13 +109,9 @@ export default function DynamicConfigForm({
           </div>
         ))}
       </div>
-      <button
-        onClick={onConnect}
-        disabled={connecting}
-        className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
-      >
+      <Button variant="forward" onClick={onConnect} loading={connecting} disabled={connecting}>
         {connecting ? 'Connecting...' : 'Connect'}
-      </button>
+      </Button>
     </div>
   )
 }

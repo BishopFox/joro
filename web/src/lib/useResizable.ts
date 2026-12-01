@@ -1,6 +1,22 @@
 import { useCallback, useRef, useState } from 'react'
 import { beginPointerDrag } from './pointerDrag'
 
+/** Options for the divider. All optional and backward-compatible — the two-arg
+ *  call keeps its original behavior (clamp 0.1–0.9, reset to initialFraction).
+ *
+ *  - `min`/`max` clamp the fraction (defaults 0.1 / 0.9).
+ *  - `resetFraction` is where a double-click returns to; defaults to
+ *    initialFraction. SplitPane passes the true default here while seeding
+ *    initialFraction from persisted storage, so reset escapes the stored size.
+ *  - `onChange` fires on every fraction change (drag frames included), the seam
+ *    SplitPane persists through. */
+export interface ResizableOptions {
+  min?: number
+  max?: number
+  resetFraction?: number
+  onChange?: (fraction: number) => void
+}
+
 /** A divider between two panes, as a fraction of the container.
  *
  *  Spread `handleProps` onto the divider element; see pointerDrag.ts for why the
@@ -8,9 +24,24 @@ import { beginPointerDrag } from './pointerDrag'
 export function useResizable(
   direction: 'horizontal' | 'vertical',
   initialFraction = 0.5,
+  opts: ResizableOptions = {},
 ) {
+  const { min = 0.1, max = 0.9, resetFraction = initialFraction, onChange } = opts
   const containerRef = useRef<HTMLDivElement>(null)
   const [fraction, setFraction] = useState(initialFraction)
+
+  // onChange is read through a ref so a caller passing an inline closure does not
+  // re-arm the pointer handler on every render.
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+
+  const set = useCallback((next: number) => {
+    setFraction((prev) => {
+      if (prev === next) return prev
+      onChangeRef.current?.(next)
+      return next
+    })
+  }, [])
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
@@ -29,11 +60,11 @@ export function useResizable(
           direction === 'horizontal'
             ? (ev.clientX - rect.left) / rect.width
             : (ev.clientY - rect.top) / rect.height
-        const next = Math.max(0.1, Math.min(0.9, pos))
-        setFraction((prev) => (prev === next ? prev : next))
+        const next = Math.max(min, Math.min(max, pos))
+        set(next)
       })
     },
-    [direction],
+    [direction, min, max, set],
   )
 
   // Reset. Deliberately the native dblclick rather than a click count taken in
@@ -41,7 +72,7 @@ export function useResizable(
   // would recompute the fraction from the pointer's position on the old divider
   // and silently undo the reset. preventDefault on pointerdown suppresses the
   // compatibility mousedown/mouseup, not click or dblclick.
-  const onDoubleClick = useCallback(() => setFraction(initialFraction), [initialFraction])
+  const onDoubleClick = useCallback(() => set(resetFraction), [resetFraction, set])
 
-  return { containerRef, fraction, handleProps: { onPointerDown, onDoubleClick } }
+  return { containerRef, fraction, setFraction: set, handleProps: { onPointerDown, onDoubleClick } }
 }

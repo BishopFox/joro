@@ -1,17 +1,17 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { b64DecodeLatin1 as b64Decode } from '../lib/bytes'
 import { api, type InteractInteraction, type InteractInstance, type InteractProviderMeta } from '../lib/api'
+import Button from '../components/ui/Button'
 import { useCallbackStore, type CallbackInteraction } from '../stores/callbackStore'
 import { useXSSHunterStore, type XSSFire, type CollectedPageSummary, type CollectedPage } from '../stores/xssHunterStore'
 import { useSettingsStore, type Settings } from '../stores/settingsStore'
 import { onPluginEvent } from '../lib/ws'
 import { copyText } from '../lib/clipboard'
 import { Redacted } from '../components/Redacted'
+import SplitPane from '../components/ui/SplitPane'
 import type { Sensitivity } from '../lib/redact'
 import { useRedact } from '../stores/streamerStore'
 
-function b64Decode(s: string) {
-  try { return atob(s) } catch { return s }
-}
 
 type UnifiedEvent = {
   id: string
@@ -604,13 +604,9 @@ export default function Callbacks() {
             onChange={(e) => setTokenNote(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleCreateToken()}
           />
-          <button
-            onClick={handleCreateToken}
-            disabled={tokenLoading}
-            className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50 shrink-0"
-          >
+          <Button variant="forward" className="shrink-0" onClick={handleCreateToken} loading={tokenLoading} disabled={tokenLoading}>
             {tokenLoading ? '...' : 'Generate SSRF Token'}
-          </button>
+          </Button>
           {tokenCreated && <span className="text-xs text-semantic-success shrink-0">Copied!</span>}
           {tokenError && <span className="text-xs text-semantic-error shrink-0">{tokenError}</span>}
         </div>
@@ -626,13 +622,9 @@ export default function Callbacks() {
             onChange={(e) => setProbeName(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleCreateProbe()}
           />
-          <button
-            onClick={handleCreateProbe}
-            disabled={probeLoading}
-            className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50 shrink-0"
-          >
+          <Button variant="forward" className="shrink-0" onClick={handleCreateProbe} loading={probeLoading} disabled={probeLoading}>
             {probeLoading ? '...' : 'Create XSS Probe'}
-          </button>
+          </Button>
           {probeError && <span className="text-xs text-semantic-error shrink-0">{probeError}</span>}
         </div>
 
@@ -682,13 +674,9 @@ export default function Callbacks() {
                       />
                     )
                   ))}
-                  <button
-                    onClick={() => handleAddPluginInstance(p.name)}
-                    disabled={pluginLoading[p.name] || !hasRequired}
-                    className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50 shrink-0"
-                  >
+                  <Button variant="forward" className="shrink-0" onClick={() => handleAddPluginInstance(p.name)} disabled={pluginLoading[p.name] || !hasRequired}>
                     {pluginLoading[p.name] ? '...' : p.info.buttonLabel}
-                  </button>
+                  </Button>
                   {pluginError[p.name] && (
                     <span className="text-xs text-semantic-error shrink-0 max-w-xs truncate" title={pluginError[p.name]}>
                       {pluginError[p.name]}
@@ -702,9 +690,15 @@ export default function Callbacks() {
       )}
 
       {/* Bottom: Three-column layout */}
-      <div className="flex flex-1 min-h-0">
-        {/* Left: Token + Probe list */}
-        <div className="w-56 lg:w-72 border-r border-border flex flex-col min-h-0">
+      <SplitPane
+        direction="horizontal"
+        className="flex-1 min-h-0"
+        persistId="callbacks-main"
+        defaultFraction={0.24}
+        firstClassName="border-r border-border"
+        first={
+          <>
+          {/* Left: Token + Probe list */}
           <div className="px-2 py-1.5 bg-surface-card border-b border-border shrink-0">
             <span className="text-xs font-semibold text-content-primary uppercase tracking-wide">Tokens & Probes</span>
           </div>
@@ -806,7 +800,7 @@ export default function Callbacks() {
                       <div>
                         <label className="text-[10px] text-content-muted">Collect Pages (one path per line)</label>
                         <textarea
-                          className="w-full bg-surface-input text-[10px] text-content-primary px-1.5 py-1 rounded border border-border mt-0.5 resize-y"
+                          className="w-full bg-surface-input text-[10px] text-content-primary px-1.5 py-1 rounded border border-border mt-0.5 resize-y font-mono"
                           rows={3}
                           placeholder="/admin&#10;/api/keys&#10;/settings"
                           value={probeCollectPages}
@@ -823,12 +817,9 @@ export default function Callbacks() {
                         />
                       </div>
                       <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => handleSaveProbeConfig(p.id)}
-                          className="px-2 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-[10px] font-semibold"
-                        >
+                        <Button variant="secondary" size="sm" onClick={() => handleSaveProbeConfig(p.id)}>
                           Save Config
-                        </button>
+                        </Button>
                         {probeConfigSaved && <span className="text-[10px] text-semantic-success">Saved!</span>}
                       </div>
                     </div>
@@ -905,8 +896,10 @@ export default function Callbacks() {
               <div className="text-content-muted text-xs p-3">No tokens, probes, or instances yet</div>
             )}
           </div>
-        </div>
-
+          </>
+        }
+        second={
+          <div className="flex flex-1 min-w-0">
         {/* Center: Unified event feed */}
         <div className="flex-1 flex flex-col min-h-0">
           <div className="flex items-center gap-2 px-2 py-1.5 border-b border-border bg-surface-card shrink-0">
@@ -914,15 +907,12 @@ export default function Callbacks() {
             <span className="text-xs text-content-muted">
               {interactionsTotal + firesTotal} total
             </span>
-            <button
-              onClick={handleClearAll}
-              className="ml-auto text-xs px-3 py-1 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary font-semibold"
-            >
+            <Button variant="destructive" size="sm" className="ml-auto" onClick={handleClearAll}>
               Clear
-            </button>
+            </Button>
           </div>
           <div className="flex-1 overflow-auto min-h-0">
-            <table className="w-full text-xs">
+            <table className="w-full text-xs font-mono">
               <thead className="sticky top-0 bg-surface-card text-content-muted uppercase">
                 <tr>
                   <th className="px-2 py-1 text-left w-12">Type</th>
@@ -995,7 +985,9 @@ export default function Callbacks() {
             </div>
           )}
         </div>
-      </div>
+          </div>
+        }
+      />
     </div>
   )
 }

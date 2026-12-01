@@ -9,6 +9,7 @@ import {
   type WebhookToken,
 } from '../../lib/api'
 import { useToastStore } from '../../stores/toastStore'
+import Button from '../ui/Button'
 import { useWebhookStore } from '../../stores/webhookStore'
 import WebhookDeliveries from './WebhookDeliveries'
 
@@ -240,7 +241,10 @@ export default function WebhookEditor({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Send size={11} strokeWidth={2} aria-hidden="true" />}
             onClick={runTest}
             disabled={busy || creating || dirty}
             title={
@@ -250,19 +254,18 @@ export default function WebhookEditor({
                   ? 'Save first: a test sends what is stored, not what is on screen'
                   : 'Send a sample event to this endpoint for real'
             }
-            className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary disabled:opacity-50"
           >
-            <Send size={11} strokeWidth={2} aria-hidden="true" />
             Test
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Save size={11} strokeWidth={2.4} aria-hidden="true" />}
             onClick={save}
             disabled={busy || !h.name.trim() || !h.url.trim()}
-            className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-50"
           >
-            <Save size={11} strokeWidth={2.4} aria-hidden="true" />
             {creating ? 'Create' : 'Save'}
-          </button>
+          </Button>
           {!creating && (
             <button
               onClick={remove}
@@ -442,14 +445,16 @@ export default function WebhookEditor({
                 </div>
               ))}
             </div>
-            <button
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-1"
+              icon={<Plus size={11} strokeWidth={2.4} aria-hidden="true" />}
               onClick={() => patch({ headers: [...(h.headers ?? []), { name: '', value: '' }] })}
               disabled={(h.headers ?? []).length >= limits.headers}
-              className="mt-1 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary disabled:opacity-40"
             >
-              <Plus size={11} strokeWidth={2.4} aria-hidden="true" />
               Header
-            </button>
+            </Button>
           </div>
         </Section>
 

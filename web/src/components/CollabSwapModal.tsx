@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Handshake } from 'lucide-react'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 import { api, type CollabRequest } from '../lib/api'
 import type { SharedConfigPayload } from '../stores/teamSharedConfigStore'
 
@@ -42,6 +44,7 @@ function diffCount<T>(current: T[], incoming: T[], key: (t: T) => string): { add
 }
 
 export default function CollabSwapModal({ collabId, onClose, onApplied }: Props) {
+  const titleId = useId()
   const [req, setReq] = useState<CollabRequest | null>(null)
   const [incoming, setIncoming] = useState<SharedConfigPayload | null>(null)
   const [current, setCurrent] = useState<SharedConfigPayload | null>(null)
@@ -105,13 +108,9 @@ export default function CollabSwapModal({ collabId, onClose, onApplied }: Props)
 
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" onMouseDown={onClose}>
-      <div
-        className="flex flex-col w-full max-w-lg bg-surface-card border border-border rounded shadow-lg overflow-hidden"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <ModalShell onClose={onClose} widthClass="max-w-lg" labelledBy={titleId}>
         <div className="shrink-0 px-4 py-3 border-b border-border">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-content-primary uppercase tracking-wide">
+          <span id={titleId} className="flex items-center gap-1.5 text-xs font-semibold text-content-primary uppercase tracking-wide">
             <Handshake size={14} aria-hidden="true" />
             Collaboration request
           </span>
@@ -145,36 +144,19 @@ export default function CollabSwapModal({ collabId, onClose, onApplied }: Props)
         </div>
 
         <div className="shrink-0 flex flex-col gap-2 px-4 py-3 border-t border-border">
-          <button
-            disabled={busy || !incoming}
-            onClick={() => act('merge')}
-            className="w-full px-3 py-2 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
-          >
+          <Button variant="forward" className="w-full" disabled={busy || !incoming} onClick={() => act('merge')}>
             Merge into my current config
-          </button>
-          <button
-            disabled={busy || !incoming}
-            onClick={() => act('save-load')}
-            className="w-full px-3 py-2 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold disabled:opacity-50"
-          >
+          </Button>
+          <Button variant="secondary" className="w-full" disabled={busy || !incoming} onClick={() => act('save-load')}>
             Save my project & load theirs
-          </button>
-          <button
-            disabled={busy || !incoming}
-            onClick={() => act('load')}
-            className="w-full px-3 py-2 rounded-sm bg-surface-input hover:bg-surface-hover text-content-primary text-xs font-semibold disabled:opacity-50"
-          >
+          </Button>
+          <Button variant="ghost" className="w-full text-content-primary" disabled={busy || !incoming} onClick={() => act('load')}>
             Load theirs without saving
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => act('keep')}
-            className="w-full px-3 py-2 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-xs font-semibold disabled:opacity-50"
-          >
+          </Button>
+          <Button variant="ghost" className="w-full" disabled={busy} onClick={() => act('keep')}>
             Keep my current configuration
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   )
 }

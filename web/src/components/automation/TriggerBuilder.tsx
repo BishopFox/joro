@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react'
 import type { TriggerFieldSpec, TriggerGraph, TriggerNode } from '../../lib/api'
 import { fromFlat, nextNodeId, patchNode, toFlat } from '../../lib/triggerGraph'
+import Button from '../ui/Button'
 import TriggerConditionFields from './TriggerConditionFields'
 
 /**
@@ -104,14 +105,15 @@ export default function TriggerBuilder({
         </div>
       ))}
 
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={<Plus size={11} strokeWidth={2.4} aria-hidden="true" />}
         onClick={addCondition}
         disabled={fields.length === 0}
-        className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary disabled:opacity-40"
       >
-        <Plus size={11} strokeWidth={2.4} aria-hidden="true" />
         Condition
-      </button>
+      </Button>
     </div>
   )
 }

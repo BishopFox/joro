@@ -3,7 +3,7 @@ import { create } from 'zustand'
 export interface Toast {
   id: string
   message: string
-  type: 'error' | 'info'
+  type: 'error' | 'info' | 'success' | 'warning'
 }
 
 interface ToastState {

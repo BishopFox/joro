@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import DashboardPanel, { EmptyPanelBody } from '../DashboardPanel'
+import Button from '../ui/Button'
 import CollabSwapModal from '../CollabSwapModal'
 import { useFlaggedModal } from './useFlaggedModal'
 import { api } from '../../lib/api'
@@ -268,12 +269,9 @@ export default function TeamChatWidget() {
           placeholder={teamMode ? 'Type a message… (/flag <seq> to flag a request)' : 'Type a message...'}
           className="flex-1 bg-surface-input text-content-primary text-xs px-2 py-1.5 rounded border border-border placeholder:text-content-muted focus:outline-hidden focus:border-accent-secondary"
         />
-        <button
-          onClick={sendMessage}
-          className="px-3 py-1.5 bg-accent-secondary text-black text-xs font-medium rounded hover:bg-accent-secondary-hover"
-        >
+        <Button variant="secondary" onClick={sendMessage}>
           Send
-        </button>
+        </Button>
       </div>
       {modal}
       {collabId && (

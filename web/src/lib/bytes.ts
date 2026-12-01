@@ -5,6 +5,23 @@
  * these convert between that representation and real bytes.
  */
 
+/** b64DecodeLatin1 decodes base64 to a latin-1 string (one char per byte),
+ *  returning the input unchanged if it is not valid base64.
+ *
+ *  This is the raw-bytes decode the request/response viewers want: HTTP is a
+ *  byte stream, so each byte maps to one code unit and the CodeMirror gutter's
+ *  offsets line up with the wire. For human-language text that may carry
+ *  multi-byte characters (a description, a title) use `b64DecodeUTF8` instead.
+ *  Every page viewer had its own copy of this one-liner; it lives here so there
+ *  is one. */
+export function b64DecodeLatin1(s: string): string {
+  try {
+    return atob(s)
+  } catch {
+    return s
+  }
+}
+
 /** Decode base64 to bytes. */
 export function b64ToBytes(s: string): Uint8Array {
   const bin = atob(s)

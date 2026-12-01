@@ -4,6 +4,7 @@ import { api } from '../../lib/api'
 import { useSJStore, tabLosses, anyLoss, type SJTab, type SJLosses } from '../../stores/sjStore'
 import { useToastStore } from '../../stores/toastStore'
 import ConfirmModal from '../ConfirmModal'
+import Button from '../ui/Button'
 import type { SJSpec, SJPlaceholders } from '../../lib/sjTypes'
 import type { DocTab } from './SJDocumentModal'
 
@@ -372,17 +373,20 @@ function PlaceholderControl({ spec }: { spec: SJSpec }) {
             Used where a property name or schema format asks for that shape. Empty restores
             the default.
           </p>
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
+            className="self-end"
+            loading={saving}
             disabled={saving}
             onClick={() => {
               setOpen(false)
               void commit(draft)
             }}
-            className="self-end px-2 py-1 rounded-sm text-[11px] bg-accent-secondary text-black hover:bg-accent-secondary-hover transition-colors"
           >
             Apply
-          </button>
+          </Button>
         </div>
       )}
     </div>

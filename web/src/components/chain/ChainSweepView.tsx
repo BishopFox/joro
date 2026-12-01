@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Eye, Play, Square, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
+import Button from '../ui/Button'
 import { b64DecodeUTF8 } from '../../lib/bytes'
 import { useResizable } from '../../lib/useResizable'
 import { useChainStore } from '../../stores/chainStore'
@@ -122,20 +123,13 @@ export default function ChainSweepView({ chain }: { chain: Chain }) {
           </button>
 
           {running ? (
-            <button
-              onClick={() => run && api.chainStopRun(run.id).catch(() => {})}
-              className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-semantic-error-bg text-content-primary"
-            >
-              <Square size={12} /> Stop
-            </button>
+            <Button variant="destructive" size="sm" icon={<Square size={12} />} onClick={() => run && api.chainStopRun(run.id).catch(() => {})}>
+              Stop
+            </Button>
           ) : (
-            <button
-              onClick={start}
-              disabled={kinds.length === 0 || (needsArming && !armed)}
-              className="flex items-center gap-1 px-2 py-1 rounded text-xs bg-accent-tertiary text-black disabled:opacity-40"
-            >
-              <Play size={12} /> Run sweep
-            </button>
+            <Button variant="forward" size="sm" icon={<Play size={12} />} onClick={start} disabled={kinds.length === 0 || (needsArming && !armed)}>
+              Run sweep
+            </Button>
           )}
         </div>
 

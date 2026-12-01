@@ -84,7 +84,7 @@ export function ParamInventory({
         </div>
       ) : (
         <div className="flex-1 overflow-auto">
-          <table className="w-full text-xs">
+          <table className="w-full text-xs font-mono">
             <thead className="text-left text-content-muted">
               <tr className="border-b border-border-subtle">
                 <th className="px-2 py-1 font-normal">Parameter</th>

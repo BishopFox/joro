@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
+import Button from './ui/Button'
 import {
   WIDGETS,
   NO_WIDGET,
@@ -92,12 +93,9 @@ export default function DashboardLayoutSettings({
             )}
           </button>
         ))}
-        <button
-          onClick={() => resetMode(editing)}
-          className="ml-auto px-2.5 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-[11px] font-semibold"
-        >
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => resetMode(editing)}>
           Reset
-        </button>
+        </Button>
       </div>
 
       <div className="divide-y divide-border-subtle">

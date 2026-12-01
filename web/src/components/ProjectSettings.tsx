@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, Upload, X } from 'lucide-react'
 import { api, CustomAddition, MatchReplaceRule, NoisePattern, ScopeRule } from '../lib/api'
+import Button from './ui/Button'
 import {
   EXAMPLE_SCOPE_FILE,
   EXAMPLE_SCOPE_FILENAME,
@@ -266,7 +267,7 @@ export default function ProjectSettings() {
 
         <div className="flex items-center justify-end gap-2 pt-1">
           {listenerUrl && (
-            <button
+            <Button
               onClick={async () => {
                 try {
                   const updated = await api.updateSettings({
@@ -285,12 +286,14 @@ export default function ProjectSettings() {
                   setTeamError(String(e))
                 }
               }}
-              className="px-3 py-1.5 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary text-xs font-semibold"
+              variant="destructive"
             >
               Disconnect
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            variant="secondary"
+            loading={teamLoading}
             disabled={teamLoading}
             onClick={async () => {
               setTeamError('')
@@ -320,10 +323,9 @@ export default function ProjectSettings() {
                 setTeamLoading(false)
               }
             }}
-            className="px-3 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold disabled:opacity-50"
           >
             {teamLoading ? 'Validating...' : 'Save'}
-          </button>
+          </Button>
           {teamSaved && <span className="text-semantic-success text-xs">Saved!</span>}
         </div>
       </div>
@@ -455,19 +457,12 @@ export default function ProjectSettings() {
                       <> &middot; sets scope {scopeImport.scopeEnabled ? 'enabled' : 'disabled'}</>
                     )}
                   </span>
-                  <button
-                    onClick={applyScopeImport}
-                    disabled={scopeImportBusy}
-                    className="ml-auto px-2 py-1 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black font-semibold disabled:opacity-50"
-                  >
+                  <Button variant="forward" size="sm" className="ml-auto" onClick={applyScopeImport} loading={scopeImportBusy} disabled={scopeImportBusy}>
                     {scopeImportBusy ? 'Applying…' : 'Apply'}
-                  </button>
-                  <button
-                    onClick={() => { setScopeImport(null); setScopeImportError('') }}
-                    className="px-2 py-1 rounded-sm bg-surface-card hover:bg-surface-hover border border-border text-content-secondary"
-                  >
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => { setScopeImport(null); setScopeImportError('') }}>
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -538,7 +533,7 @@ export default function ProjectSettings() {
                   <option value="include">Include</option>
                   <option value="exclude">Exclude</option>
                 </select>
-                <button
+                <Button variant="forward"
                   onClick={async () => {
                     if (!newPattern.trim()) return
                     const methods = newMethods.trim()
@@ -555,10 +550,9 @@ export default function ProjectSettings() {
                     setNewMethods('')
                     setNewPath('')
                   }}
-                  className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold"
                 >
                   Add
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -618,17 +612,16 @@ export default function ProjectSettings() {
                     className="w-full bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border"
                   />
                 </div>
-                <button
+                <Button variant="forward"
                   onClick={async () => {
                     if (!newNoisePattern.trim()) return
                     const p = await api.addNoisePattern(newNoisePattern.trim())
                     setNoisePatterns((prev) => [...prev, p])
                     setNewNoisePattern('')
                   }}
-                  className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold"
                 >
                   Add
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -745,7 +738,7 @@ export default function ProjectSettings() {
                     className="w-full bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border"
                   />
                 </div>
-                <button
+                <Button variant="forward"
                   onClick={async () => {
                     if (!newRuleMatch.trim()) return
                     const rule = await api.addReplaceRule({
@@ -758,10 +751,9 @@ export default function ProjectSettings() {
                     setNewRuleMatch('')
                     setNewRuleReplace('')
                   }}
-                  className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold"
                 >
                   Add
-                </button>
+                </Button>
               </div>
 
               {/* Divider */}
@@ -860,7 +852,7 @@ export default function ProjectSettings() {
                     className="w-full bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border"
                   />
                 </div>
-                <button
+                <Button variant="forward"
                   onClick={async () => {
                     if (!newItemValue.trim()) return
                     if (newItemType !== 'body' && !newItemName.trim()) return
@@ -873,10 +865,9 @@ export default function ProjectSettings() {
                     setNewItemName('')
                     setNewItemValue('')
                   }}
-                  className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold"
                 >
                   Add
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -950,13 +941,13 @@ function TeamConfigsPanel({ onImported }: { onImported: (p: unknown) => void }) 
           onChange={(e) => setPublishName(e.target.value)}
           className="flex-1 bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border"
         />
-        <button
+        <Button
+          variant="secondary"
           disabled={busy || !publishName.trim()}
           onClick={publish}
-          className="px-3 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold disabled:opacity-50"
         >
           Publish to team
-        </button>
+        </Button>
       </div>
       {msg && <p className="text-xs text-content-secondary">{msg}</p>}
       {items.length === 0 ? (

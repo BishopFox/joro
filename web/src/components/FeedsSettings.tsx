@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import Button from './ui/Button'
+import { Group } from './ui/SettingsSection'
 import { useFeedsStore } from '../stores/feedsStore'
 import { timeAgo } from '../lib/timeAgo'
 import { MIN_FEED_INTERVAL_MINUTES, hasTimestamp, type FeedCategory } from '../lib/feedTypes'
@@ -133,14 +135,15 @@ export default function FeedsSettings() {
             />
             minutes
           </label>
-          <button
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} aria-hidden="true" />}
             onClick={() => void refreshNow()}
             disabled={!settings.enabled || refreshing}
-            className="inline-flex items-center gap-1.5 rounded bg-accent-secondary px-3 py-1 text-[11px] font-semibold text-black hover:bg-accent-secondary-hover disabled:opacity-50"
           >
-            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} aria-hidden="true" />
             Refresh now
-          </button>
+          </Button>
         </div>
         <p className="mt-2 text-[11px] text-content-muted leading-relaxed">
           Minimum {MIN_FEED_INTERVAL_MINUTES} minutes — NVD rate-limits unauthenticated clients.
@@ -181,19 +184,5 @@ export default function FeedsSettings() {
         </Group>
       )}
     </div>
-  )
-}
-
-// Group mirrors the titled sub-section used by the General/Appearance/Testing Browser
-// Settings sections (see Settings.tsx) so this panel shares their type scale and rhythm.
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="py-5 first:pt-0 last:pb-0">
-      <div className="flex items-center gap-2 mb-2">
-        <span className="w-1 h-3 rounded-full bg-accent-secondary shrink-0" />
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-content-muted">{title}</h3>
-      </div>
-      {children}
-    </section>
   )
 }

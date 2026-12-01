@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useId, useState } from 'react'
+import Button from '../ui/Button'
+import ModalShell from '../ui/ModalShell'
 import { Plus, Trash2, ChevronUp, ChevronDown, ShieldOff } from 'lucide-react'
 import type { SJAuthScheme } from '../../lib/sjTypes'
 import type { SJProfile } from '../../stores/sjStore'
@@ -40,14 +42,7 @@ export default function SJProfilesModal({
   onClose: () => void
 }) {
   const [editing, setEditing] = useState<string | null>(profiles.length === 1 ? profiles[0].id : null)
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  const titleId = useId()
 
   function add() {
     const p = makeProfile(profiles.length)
@@ -64,25 +59,15 @@ export default function SJProfilesModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-6"
-      onMouseDown={onClose}
-    >
-      <div
-        className="flex flex-col w-full max-w-2xl max-h-[85vh] bg-surface-card border border-border rounded shadow-lg overflow-hidden"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <ModalShell onClose={onClose} zIndexClass="z-[60]" widthClass="max-w-2xl" labelledBy={titleId}>
         <div className="shrink-0 flex items-center gap-2 px-4 py-3 border-b border-border">
-          <span className="text-xs font-semibold text-content-primary uppercase tracking-wide">
+          <span id={titleId} className="text-xs font-semibold text-content-primary uppercase tracking-wide">
             Auth profiles
           </span>
           <span className="text-[10px] text-content-muted">ordered least to most privileged</span>
-          <button
-            onClick={add}
-            className="ml-auto flex items-center gap-1 px-3 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold"
-          >
-            <Plus size={13} /> Add profile
-          </button>
+          <Button variant="secondary" className="ml-auto" icon={<Plus size={13} />} onClick={add}>
+            Add profile
+          </Button>
         </div>
 
         <div className="flex-1 min-h-0 overflow-auto p-3 space-y-2">
@@ -100,12 +85,9 @@ export default function SJProfilesModal({
                 Credentials stay in memory for this session. They are never written to the
                 project file and never returned by the API.
               </div>
-              <button
-                onClick={add}
-                className="mt-1 flex items-center gap-1 px-3 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold"
-              >
-                <Plus size={13} /> Add a profile
-              </button>
+              <Button variant="secondary" className="mt-1" icon={<Plus size={13} />} onClick={add}>
+                Add a profile
+              </Button>
             </div>
           )}
 
@@ -180,15 +162,11 @@ export default function SJProfilesModal({
           <span className="text-[10px] text-content-muted">
             Credentials are session-only and never reach the project file.
           </span>
-          <button
-            onClick={onClose}
-            className="ml-auto px-3 py-1.5 rounded-sm text-xs bg-surface-input hover:bg-surface-hover text-content-secondary"
-          >
+          <Button variant="ghost" className="ml-auto" onClick={onClose}>
             Close
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   )
 }
 

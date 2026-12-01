@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useId, useMemo, useState, type ReactNode } from 'react'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 import { X } from 'lucide-react'
 import { api } from '../lib/api'
 import { CATEGORY_OPTIONS } from '../lib/detectFilters'
@@ -73,17 +75,6 @@ export default function DetectRuleModal({
     }
     onClose()
   }, [draft, dirty, onClose, addToast])
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        guardedClose()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [guardedClose])
 
   // Client-side regex preview only. JavaScript accepts lookahead and
   // backreferences that Go's RE2 rejects, so the backend stays authoritative.
@@ -167,19 +158,14 @@ export default function DetectRuleModal({
   }
 
   const title = creating ? 'New rule' : (rule?.name ?? 'Rule')
+  const titleId = useId()
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
-      onMouseDown={guardedClose}
-    >
-      <div
-        className="flex flex-col w-full max-w-3xl max-h-[85vh] bg-surface-card border border-border rounded shadow-lg overflow-hidden"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <>
+    <ModalShell onClose={guardedClose} widthClass="max-w-3xl" labelledBy={titleId}>
         {/* Header */}
         <div className="flex items-center gap-2 px-4 py-3 border-b border-border shrink-0">
-          <span className="text-xs font-semibold text-content-primary uppercase tracking-wide truncate">
+          <span id={titleId} className="text-xs font-semibold text-content-primary uppercase tracking-wide truncate">
             {title}
           </span>
           {rule && !creating && (
@@ -262,26 +248,16 @@ export default function DetectRuleModal({
         <div className="flex items-center gap-2 px-4 py-3 border-t border-border shrink-0">
           {draft ? (
             <>
-              <button
-                onClick={() => void saveDraft()}
-                disabled={busy}
-                className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
-              >
+              <Button variant="forward" onClick={() => void saveDraft()} disabled={busy}>
                 {draft.id ? 'Save changes' : 'Create rule'}
-              </button>
-              <button
-                onClick={onClose}
-                className="px-3 py-1.5 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-xs font-semibold"
-              >
+              </Button>
+              <Button variant="ghost" onClick={onClose}>
                 Cancel
-              </button>
+              </Button>
               {rule && !rule.builtin && (
-                <button
-                  onClick={() => setConfirmDelete(true)}
-                  className="ml-auto px-3 py-1.5 rounded-sm bg-surface-input hover:bg-surface-hover text-semantic-error text-xs font-semibold"
-                >
+                <Button variant="danger" className="ml-auto" onClick={() => setConfirmDelete(true)}>
                   Delete rule
-                </button>
+                </Button>
               )}
             </>
           ) : (
@@ -289,7 +265,8 @@ export default function DetectRuleModal({
               {rule?.builtin && (
                 <>
                   <Tooltip content="Built-in rules cannot be edited. Cloning makes an editable custom copy.">
-                    <button
+                    <Button
+                      variant="ghost"
                       onClick={() => {
                         setDraft({
                           ...rule,
@@ -299,30 +276,22 @@ export default function DetectRuleModal({
                         })
                         setDirty(true)
                       }}
-                      className="px-3 py-1.5 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-xs font-semibold"
                     >
                       Clone to custom
-                    </button>
+                    </Button>
                   </Tooltip>
-                  <button
-                    onClick={() => void resetRule()}
-                    disabled={busy}
-                    className="px-3 py-1.5 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-xs font-semibold disabled:opacity-50"
-                  >
+                  <Button variant="ghost" onClick={() => void resetRule()} disabled={busy}>
                     Reset to defaults
-                  </button>
+                  </Button>
                 </>
               )}
-              <button
-                onClick={onClose}
-                className="ml-auto px-3 py-1.5 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-xs font-semibold"
-              >
+              <Button variant="ghost" className="ml-auto" onClick={onClose}>
                 Close
-              </button>
+              </Button>
             </>
           )}
         </div>
-      </div>
+    </ModalShell>
 
       {confirmDelete && rule && (
         <ConfirmModal
@@ -333,7 +302,7 @@ export default function DetectRuleModal({
           onClose={() => setConfirmDelete(false)}
         />
       )}
-    </div>
+    </>
   )
 }
 
@@ -559,12 +528,9 @@ function RuleForm({
           placeholder="Paste a response body to test the pattern against"
           className="w-full bg-surface-input text-xs font-mono px-2 py-1 border border-border rounded-sm"
         />
-        <button
-          onClick={onTest}
-          className="text-xs px-2 py-1 mt-1 rounded-sm bg-surface-input text-content-secondary hover:bg-surface-hover"
-        >
+        <Button variant="ghost" size="sm" className="mt-1" onClick={onTest}>
           Test pattern
-        </button>
+        </Button>
         {testResult && (
           <div className="mt-1 text-[11px]">
             {!testResult.valid ? (

@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Check, Square } from 'lucide-react'
 import type { SJOperation } from '../../lib/sjTypes'
 import { type SJScope, scopeCount } from '../../stores/sjStore'
+import ModalShell from '../ui/ModalShell'
+import Button from '../ui/Button'
 import { methodClass } from '../../lib/sjStatus'
 
 /** The scope control for a run.
@@ -99,6 +101,7 @@ function OperationPicker({
     Object.fromEntries(initial.map((id) => [id, true as const]))
   )
   const [filter, setFilter] = useState('')
+  const titleId = useId()
 
   const shown = useMemo(() => {
     const f = filter.toLowerCase()
@@ -123,16 +126,9 @@ function OperationPicker({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50"
-      onMouseDown={onCancel}
-    >
-      <div
-        className="flex flex-col w-full max-w-2xl h-[70vh] bg-surface-card border border-border rounded shadow-lg overflow-hidden"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <ModalShell onClose={onCancel} zIndexClass="z-[60]" widthClass="max-w-2xl" className="h-[70vh]" labelledBy={titleId}>
         <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-border">
-          <span className="text-xs font-semibold text-content-primary uppercase tracking-wide">
+          <span id={titleId} className="text-xs font-semibold text-content-primary uppercase tracking-wide">
             Choose operations
           </span>
           <span className="text-[10px] text-content-muted">{count} selected</span>
@@ -146,14 +142,15 @@ function OperationPicker({
             placeholder="Filter…"
             className="flex-1 bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border"
           />
-          <button
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={allShownPicked ? <Square size={12} /> : <Check size={12} />}
             onClick={toggleAllShown}
-            className="flex items-center gap-1 px-2 py-1.5 rounded-sm text-xs bg-surface-input hover:bg-surface-hover text-content-secondary"
           >
-            {allShownPicked ? <Square size={12} /> : <Check size={12} />}
             {allShownPicked ? 'None' : 'All'}
             {filter && ' shown'}
-          </button>
+          </Button>
         </div>
 
         <div className="flex-1 min-h-0 overflow-auto">
@@ -189,27 +186,17 @@ function OperationPicker({
         </div>
 
         <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-t border-border">
-          <button
-            onClick={() => setPicked({})}
-            className="text-xs text-content-secondary hover:text-content-primary"
-          >
+          <Button variant="subtle" size="sm" onClick={() => setPicked({})}>
             Clear
-          </button>
-          <button
-            onClick={onCancel}
-            className="ml-auto px-3 py-1.5 rounded-sm text-xs bg-surface-input hover:bg-surface-hover text-content-secondary"
-          >
+          </Button>
+          <Button variant="ghost" className="ml-auto" onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            onClick={() => onConfirm(Object.keys(picked))}
-            className="px-3 py-1.5 rounded-sm text-xs bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold"
-          >
+          </Button>
+          <Button variant="secondary" onClick={() => onConfirm(Object.keys(picked))}>
             Use {count || 'all'}
-          </button>
+          </Button>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   )
 }
 

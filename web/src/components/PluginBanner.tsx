@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { AlertTriangle } from 'lucide-react'
 import type { PluginInfo } from '../lib/api'
+import Button from './ui/Button'
 
 // PluginBanner reports plugins that did not load. The plugin list is owned by
 // App (which needs it for the tab nav anyway), so this takes the failed rows as
@@ -41,12 +42,9 @@ export default function PluginBanner({ failed }: { failed: PluginInfo[] }) {
         >
           Open plugin settings
         </Link>
-        <button
-          onClick={() => setDismissed(true)}
-          className="text-content-muted hover:text-content-primary text-xs"
-        >
+        <Button variant="subtle" size="sm" onClick={() => setDismissed(true)}>
           Dismiss
-        </button>
+        </Button>
       </div>
     </div>
   )

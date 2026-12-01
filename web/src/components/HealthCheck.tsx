@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { api } from '../lib/api'
+import Button from './ui/Button'
 import { getBrowserPrefs } from '../lib/browserPrefs'
 import { useToastStore } from '../stores/toastStore'
 
@@ -96,13 +97,9 @@ export default function HealthCheck({ onFinish }: Props) {
             Opens a browser routed through the proxy with the CA trusted for this project - no cert install needed.
           </p>
           <div className="flex flex-wrap items-center gap-2 mt-2">
-            <button
-              onClick={launch}
-              disabled={launching || !health?.browserAvailable}
-              className="px-3 py-1.5 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black text-xs font-semibold disabled:opacity-50"
-            >
+            <Button variant="forward" onClick={launch} loading={launching} disabled={launching || !health?.browserAvailable}>
               {launching ? 'Launching…' : 'Launch Testing Browser'}
-            </button>
+            </Button>
             <a
               href={api.caCertURL()}
               download="joro-ca.crt"
@@ -136,12 +133,9 @@ export default function HealthCheck({ onFinish }: Props) {
 
       {onFinish && (
         <div className="flex justify-end pt-1">
-          <button
-            onClick={onFinish}
-            className="px-4 py-2 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold"
-          >
+          <Button variant="secondary" onClick={onFinish}>
             {captured ? 'Finish' : 'Skip for now'}
-          </button>
+          </Button>
         </div>
       )}
     </div>

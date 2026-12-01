@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Play, Square, Unlock, TriangleAlert, Equal, Settings2 } from 'lucide-react'
 import { api } from '../../lib/api'
+import Button from '../ui/Button'
 import { useSJStore, resolveScope, type SJTab, type SJProfile } from '../../stores/sjStore'
 import type { SJMatrixRow } from '../../lib/sjTypes'
 import { verdictPill, methodClass } from '../../lib/sjStatus'
@@ -112,12 +113,9 @@ export default function SJMatrixPanel({
             </button>
           ))
         )}
-        <button
-          onClick={onOpenProfiles}
-          className="flex items-center gap-1 px-2 py-1 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary"
-        >
-          <Settings2 size={12} /> Manage…
-        </button>
+        <Button variant="ghost" size="sm" icon={<Settings2 size={12} />} onClick={onOpenProfiles}>
+          Manage…
+        </Button>
         <span className="text-[10px] text-content-muted">least to most privileged</span>
       </div>
 
@@ -131,31 +129,25 @@ export default function SJMatrixPanel({
         <span className="text-content-muted">× {enabled.length} profiles</span>
         <div className="ml-auto flex items-center gap-1">
           {run && run.status !== 'running' && (
-            <button
+            <Button
+              variant="subtle"
+              size="sm"
               onClick={() => {
                 store.clearRun(tab.id, 'matrixRun')
                 setDetail(null)
               }}
-              className="px-2 py-1 text-content-muted hover:text-content-primary"
             >
               Clear
-            </button>
+            </Button>
           )}
           {run?.status === 'running' ? (
-            <button
-              onClick={() => void api.sjStopRun(run.id).catch(() => {})}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-sm bg-semantic-error-bg text-content-primary font-semibold"
-            >
-              <Square size={11} /> Stop
-            </button>
+            <Button variant="destructive" icon={<Square size={11} />} onClick={() => void api.sjStopRun(run.id).catch(() => {})}>
+              Stop
+            </Button>
           ) : (
-            <button
-              onClick={() => void start()}
-              disabled={!tab.host}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-sm bg-accent-tertiary text-black font-semibold disabled:opacity-50"
-            >
-              <Play size={11} /> Run matrix
-            </button>
+            <Button variant="forward" icon={<Play size={11} />} onClick={() => void start()} disabled={!tab.host}>
+              Run matrix
+            </Button>
           )}
         </div>
       </div>
@@ -190,7 +182,7 @@ export default function SJMatrixPanel({
                   : 'Run the matrix to build the grid.'}
             </div>
           ) : (
-            <table className="text-xs w-full">
+            <table className="text-xs w-full font-mono">
               <thead className="sticky top-0 bg-surface-card z-10">
                 <tr className="text-content-muted text-left">
                   <th className="px-2 py-1.5 font-normal sticky left-0 bg-surface-card">Operation</th>

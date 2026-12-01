@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import type { PluginInfo } from '../lib/api'
+import Button from './ui/Button'
 import { useUpdateStore } from '../stores/updateStore'
 import { currentTheme } from '../lib/theme'
 import { Tooltip } from './Tooltip'
@@ -167,12 +168,9 @@ function ManagePanel({ plugins, onRefresh }: { plugins: PluginInfo[]; onRefresh:
             <span className="text-xs text-content-secondary">
               Restart required to apply plugin changes.
             </span>
-            <button
-              onClick={handleRestart}
-              className="px-3 py-1 rounded-sm text-xs font-semibold bg-accent-secondary hover:bg-accent-secondary-hover text-black"
-            >
+            <Button variant="secondary" size="sm" onClick={handleRestart}>
               Restart Now
-            </button>
+            </Button>
           </div>
         )}
 
@@ -187,7 +185,7 @@ function ManagePanel({ plugins, onRefresh }: { plugins: PluginInfo[]; onRefresh:
             </p>
           </div>
         ) : (
-          <table className="w-full text-xs">
+          <table className="w-full text-xs font-mono">
             <thead>
               <tr className="text-content-secondary text-left">
                 <th className="px-3 py-2 font-medium">Name</th>
@@ -243,12 +241,9 @@ function ManagePanel({ plugins, onRefresh }: { plugins: PluginInfo[]; onRefresh:
                   <td className="px-3 py-2 text-right">
                     {p.status !== 'removed' && (
                       <Tooltip content="Remove plugin file (restart required)">
-                        <button
-                          onClick={() => { setPurgeData(false); setConfirmDelete(p) }}
-                          className="px-2 py-0.5 rounded text-[10px] font-semibold text-semantic-error hover:bg-semantic-error-bg hover:text-content-primary transition-colors"
-                        >
+                        <Button variant="danger" size="sm" onClick={() => { setPurgeData(false); setConfirmDelete(p) }}>
                           Delete
-                        </button>
+                        </Button>
                       </Tooltip>
                     )}
                   </td>

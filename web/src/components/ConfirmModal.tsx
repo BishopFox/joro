@@ -1,4 +1,6 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, useId, type ReactNode } from 'react'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 
 type Props = {
   title?: string
@@ -29,51 +31,40 @@ export default function ConfirmModal({
   onConfirm,
   onClose,
 }: Props) {
+  const titleId = useId()
+  const confirmRef = useRef<HTMLButtonElement>(null)
+
+  // ModalShell owns Escape, the focus trap and the scroll lock. It focuses the first
+  // control (Cancel); for a non-deliberate confirm move focus to Confirm so Enter commits
+  // it. This parent effect runs after ModalShell's child effect, so it wins.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      if (e.key === 'Enter' && !deliberate) onConfirm()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, onConfirm, deliberate])
+    if (!deliberate) confirmRef.current?.focus()
+  }, [deliberate])
 
   return (
-    <div
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/60 p-6`}
-      onMouseDown={onClose}
+    <ModalShell
+      onClose={onClose}
+      zIndexClass={zIndexClass}
+      widthClass={body ? 'max-w-md' : 'max-w-sm'}
+      labelledBy={titleId}
     >
-      <div
-        className={`flex flex-col w-full ${body ? 'max-w-md' : 'max-w-sm'} bg-surface-card border border-border rounded shadow-lg overflow-hidden`}
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="px-4 py-3 border-b border-border">
-          <span className="text-xs font-semibold text-content-primary uppercase tracking-wide">{title}</span>
-        </div>
-        <div className="px-4 py-4 space-y-3">
-          <p className="text-sm text-content-primary">{message}</p>
-          {body}
-        </div>
-        <div className="flex justify-end gap-2 px-4 py-3 border-t border-border">
-          <button
-            onClick={onClose}
-            className="px-3 py-1.5 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-xs font-semibold"
-          >
-            {cancelLabel}
-          </button>
-          <button
-            onClick={onConfirm}
-            autoFocus={!deliberate}
-            className={`px-3 py-1.5 rounded-sm text-xs font-semibold ${
-              danger
-                ? 'bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary'
-                : 'bg-accent-secondary hover:bg-accent-secondary-hover text-black'
-            }`}
-          >
-            {confirmLabel}
-          </button>
-        </div>
+      <div className="px-4 py-3 border-b border-border">
+        <span id={titleId} className="text-xs font-semibold text-content-primary uppercase tracking-wide">
+          {title}
+        </span>
       </div>
-    </div>
+      <div className="px-4 py-4 space-y-3">
+        <p className="text-sm text-content-primary">{message}</p>
+        {body}
+      </div>
+      <div className="flex justify-end gap-2 px-4 py-3 border-t border-border">
+        <Button variant="ghost" onClick={onClose}>
+          {cancelLabel}
+        </Button>
+        <Button ref={confirmRef} variant={danger ? 'destructive' : 'secondary'} onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </ModalShell>
   )
 }

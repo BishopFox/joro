@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import ModalShell from '../ui/ModalShell'
+import Button from '../ui/Button'
 import { Upload, Link2, ClipboardPaste, Search } from 'lucide-react'
 import { api } from '../../lib/api'
 import { b64DecodeUTF8 } from '../../lib/bytes'
@@ -32,14 +34,7 @@ export default function SJDocumentModal({
   const [url, setUrl] = useState('')
   const [fileName, setFileName] = useState('')
   const [specSource, setSpecSource] = useState('')
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  const titleId = useId()
 
   useEffect(() => {
     if (docTab !== 'source' || !spec || specSource) return
@@ -85,16 +80,9 @@ export default function SJDocumentModal({
   const canLoad = source === 'url' ? !!url.trim() : !!text.trim()
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6"
-      onMouseDown={onClose}
-    >
-      <div
-        className="flex flex-col w-full max-w-5xl h-[85vh] bg-surface-card border border-border rounded shadow-lg overflow-hidden"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <ModalShell onClose={onClose} widthClass="max-w-5xl" className="h-[85vh]" labelledBy={titleId}>
         <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-border">
-          <span className="text-xs font-semibold text-content-primary uppercase tracking-wide">
+          <span id={titleId} className="text-xs font-semibold text-content-primary uppercase tracking-wide">
             {spec ? spec.title : 'Load a document'}
           </span>
           <div className="ml-auto flex items-center gap-1">
@@ -189,13 +177,14 @@ export default function SJDocumentModal({
               )}
 
               <div className="flex items-center gap-2">
-                <button
+                <Button
+                  variant="secondary"
                   onClick={() => void load()}
+                  loading={tab.loading}
                   disabled={tab.loading || !canLoad}
-                  className="px-4 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold disabled:opacity-50"
                 >
                   {tab.loading ? 'Loading…' : 'Load document'}
-                </button>
+                </Button>
                 <button
                   onClick={() => {
                     onClose()
@@ -239,7 +228,7 @@ export default function SJDocumentModal({
                     These schemas were degraded to an empty object, so a request built from them
                     may be rejected for reasons that have nothing to do with authorization.
                   </div>
-                  <table className="w-full text-[11px]">
+                  <table className="w-full text-[11px] font-mono">
                     <tbody>
                       {diagnostics.slice(0, 500).map((d, i) => (
                         <tr key={i} className="border-b border-border-subtle last:border-0">
@@ -265,8 +254,7 @@ export default function SJDocumentModal({
             </pre>
           )}
         </div>
-      </div>
-    </div>
+    </ModalShell>
   )
 }
 

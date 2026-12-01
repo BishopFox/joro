@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { b64DecodeLatin1 as b64Decode } from '../lib/bytes'
 import { useNavigate } from 'react-router'
-import CodeMirror from '@uiw/react-codemirror'
+import Button from '../components/ui/Button'
 import { EditorView } from '@codemirror/view'
-import { oneDark } from '@codemirror/theme-one-dark'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import { PendingItem, useInterceptStore } from '../stores/interceptStore'
 import { useToastStore } from '../stores/toastStore'
-import { useResizable } from '../lib/useResizable'
 import ContextMenu from '../components/ContextMenu'
+import SplitPane from '../components/ui/SplitPane'
+import ReqRespView from '../components/ui/ReqRespView'
+import RawView from '../components/ui/RawView'
 import { getSelectionMenuItems } from '../lib/selectionMenu'
 import { copyText } from '../lib/clipboard'
 import { rawToCurl } from '../lib/httpTransform'
 
-function b64Decode(s: string) {
-  try { return atob(s) } catch { return s }
-}
 function b64Encode(s: string) {
   try { return btoa(s) } catch { return s }
 }
@@ -73,8 +72,6 @@ export default function Intercept() {
   const addToast = useToastStore((s) => s.addToast)
   const [wrap, setWrap] = useState(false)
   const [now, setNow] = useState(() => Date.now())
-
-  const hSplit = useResizable('horizontal', 0.2)
 
   const isResponse = selected?.kind === 'response'
   const anyEnabled = enabled || responsesEnabled
@@ -235,135 +232,151 @@ export default function Intercept() {
   function copyCurl() { if (selected) copyText(rawToCurl(editedRaw, selected.url)) }
   function copyRaw() { copyText(editedRaw) }
 
+  // The editable raw editor, shared by the request-pause (full width) and response-pause
+  // (paired) layouts. Keyed on the item so the cursor and scroll reset with it: without the
+  // remount CodeMirror replaces the document in place and leaves the caret at its old offset,
+  // now inside a different request.
+  const editor = (
+    <RawView
+      key={selKey}
+      value={editedRaw}
+      onChange={onEdit}
+      wrap={wrap}
+      extensions={[contextMenuExt]}
+    />
+  )
+
   return (
-    <div className="flex flex-1 min-h-0" ref={hSplit.containerRef}>
-      {/* Left: queue */}
-      <div className="flex flex-col shrink-0 overflow-hidden" style={{ flex: hSplit.fraction }}>
-        <div className="px-3 py-2 border-b border-border bg-surface-card shrink-0 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide">Intercept</span>
-            {items.length > 0 && (
-              <button
-                onClick={releaseAll}
-                title="Forward every paused request and response unmodified"
-                className="text-xs px-2 py-0.5 rounded-sm font-semibold bg-surface-input text-content-secondary hover:bg-surface-hover"
-              >
-                Release all
-              </button>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <TogglePill label="Requests" on={enabled} onClick={() => toggle('requests')} />
-            <TogglePill label="Responses" on={responsesEnabled} onClick={() => toggle('responses')} />
-          </div>
-        </div>
-        <div className="flex-1 overflow-auto min-h-0">
-          {items.length === 0 ? (
-            <div className="text-content-muted text-xs p-3">
-              {anyEnabled
-                ? `Waiting for ${enabled && responsesEnabled ? 'requests and responses' : enabled ? 'requests' : 'responses'}...`
-                : 'Intercept is disabled'}
-            </div>
-          ) : (
-            items.map((item) => (
-              <button
-                key={keyOf(item)}
-                onClick={() => setSelected(item)}
-                className={`w-full text-left p-2 border-b border-border-subtle text-xs hover:bg-surface-hover ${
-                  selKey === keyOf(item) ? 'bg-surface-hover' : ''
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  {item.kind === 'response' ? (
-                    <ArrowDown size={12} className="text-semantic-info shrink-0" />
-                  ) : (
-                    <ArrowUp size={12} className="text-accent-tertiary shrink-0" />
-                  )}
-                  <span className="font-bold text-accent">{item.method}</span>
-                  {item.kind === 'response' && item.status ? (
-                    <span className="text-content-secondary">{item.status}</span>
-                  ) : null}
-                  <span className="ml-auto"><PausedAge pausedAt={item.pausedAt} now={now} /></span>
-                </div>
-                <div className="text-content-secondary truncate">{item.host}</div>
-                <div className="text-content-muted truncate">{item.url}</div>
-              </button>
-            ))
-          )}
-        </div>
-      </div>
-
-      {/* Horizontal drag handle */}
-      <div className="drag-handle-h" {...hSplit.handleProps} />
-
-      {/* Right: editor + actions */}
-      <div className="flex flex-col overflow-hidden" style={{ flex: 1 - hSplit.fraction }}>
-        {selected ? (
+    <div className="flex flex-1 min-h-0">
+      <SplitPane
+        direction="horizontal"
+        className="flex-1"
+        persistId="intercept-main"
+        defaultFraction={0.28}
+        first={
           <>
-            <div className="flex items-center gap-2 px-2 py-1.5 border-b border-border bg-surface-card shrink-0">
-              <button
-                onClick={forward}
-                disabled={!canResolve}
-                className="text-xs px-3 py-1 rounded-sm bg-accent-tertiary hover:bg-accent-tertiary-hover text-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Forward
-              </button>
-              <button
-                onClick={drop}
-                disabled={!canResolve}
-                title={isResponse
-                  ? 'Discard this response - the request was already sent upstream'
-                  : 'Discard this request without sending it'}
-                className="text-xs px-3 py-1 rounded-sm bg-semantic-error-bg hover:bg-semantic-error-hover text-content-primary font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Drop
-              </button>
-              <button
-                onClick={sendToManipulate}
-                disabled={isResponse}
-                title={isResponse ? 'Manipulate replays a request, not a response' : undefined}
-                className="text-xs px-3 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Manipulate
-              </button>
-              <button
-                onClick={() => setWrap(w => !w)}
-                className={`text-xs px-2 py-0.5 rounded-sm font-semibold ${
-                  wrap ? 'bg-accent text-content-primary' : 'bg-surface-input text-content-secondary hover:bg-surface-hover'
-                }`}
-              >
-                Wrap
-              </button>
-              <span className="text-content-muted text-xs self-center ml-2 truncate">
-                {isResponse ? 'Response to' : ''} {selected.method} {selected.url}
-                {selected.protocol ? ` (${selected.protocol})` : ''}
-              </span>
-            </div>
-            <div className="flex-1 relative min-h-0">
-              <div className="absolute inset-0 overflow-hidden">
-                {/* Keyed on the item so the cursor and scroll reset with it: without
-                    the remount CodeMirror replaces the document in place and leaves the
-                    caret at its old offset, now inside a different request. */}
-                <CodeMirror
-                  key={selKey}
-                  value={editedRaw}
-                  theme={oneDark}
-                  height="100%"
-                  onChange={onEdit}
-                  extensions={wrap ? [contextMenuExt, EditorView.lineWrapping] : [contextMenuExt]}
-                  basicSetup={{ lineNumbers: true, foldGutter: false }}
-                />
+            <div className="px-3 py-2 border-b border-border bg-surface-card shrink-0 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide">Intercept</span>
+                {items.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={releaseAll}
+                    title="Forward every paused request and response unmodified"
+                  >
+                    Release all
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <TogglePill label="Requests" on={enabled} onClick={() => toggle('requests')} />
+                <TogglePill label="Responses" on={responsesEnabled} onClick={() => toggle('responses')} />
               </div>
             </div>
+            <div className="flex-1 overflow-auto min-h-0">
+              {items.length === 0 ? (
+                <div className="text-content-muted text-xs p-3">
+                  {anyEnabled
+                    ? `Waiting for ${enabled && responsesEnabled ? 'requests and responses' : enabled ? 'requests' : 'responses'}...`
+                    : 'Intercept is disabled'}
+                </div>
+              ) : (
+                items.map((item) => (
+                  <button
+                    key={keyOf(item)}
+                    onClick={() => setSelected(item)}
+                    className={`w-full text-left p-2 border-b border-border-subtle text-xs hover:bg-surface-hover ${
+                      selKey === keyOf(item) ? 'bg-surface-hover' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      {item.kind === 'response' ? (
+                        <ArrowDown size={12} className="text-semantic-info shrink-0" />
+                      ) : (
+                        <ArrowUp size={12} className="text-accent-tertiary shrink-0" />
+                      )}
+                      <span className="font-bold text-accent">{item.method}</span>
+                      {item.kind === 'response' && item.status ? (
+                        <span className="text-content-secondary">{item.status}</span>
+                      ) : null}
+                      <span className="ml-auto"><PausedAge pausedAt={item.pausedAt} now={now} /></span>
+                    </div>
+                    <div className="text-content-secondary truncate">{item.host}</div>
+                    <div className="text-content-muted truncate">{item.url}</div>
+                  </button>
+                ))
+              )}
+            </div>
           </>
-        ) : (
-          <div className="flex-1 flex items-center justify-center text-content-muted text-sm">
-            {anyEnabled
-              ? `Waiting for ${enabled && responsesEnabled ? 'requests and responses' : enabled ? 'requests' : 'responses'}...`
-              : 'Enable intercept to pause traffic'}
-          </div>
-        )}
-      </div>
+        }
+        second={
+          selected ? (
+            <>
+              <div className="flex items-center gap-2 px-2 py-1.5 border-b border-border bg-surface-card shrink-0">
+                <Button variant="forward" size="sm" onClick={forward} disabled={!canResolve}>
+                  Forward
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={drop}
+                  disabled={!canResolve}
+                  title={isResponse
+                    ? 'Discard this response - the request was already sent upstream'
+                    : 'Discard this request without sending it'}
+                >
+                  Drop
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={sendToManipulate}
+                  disabled={isResponse}
+                  title={isResponse ? 'Manipulate replays a request, not a response' : undefined}
+                >
+                  Manipulate
+                </Button>
+                <button
+                  onClick={() => setWrap(w => !w)}
+                  className={`text-xs px-2 py-0.5 rounded-sm font-semibold ${
+                    wrap ? 'bg-accent text-content-primary' : 'bg-surface-input text-content-secondary hover:bg-surface-hover'
+                  }`}
+                >
+                  Wrap
+                </button>
+                <span className="text-content-muted text-xs self-center ml-2 truncate">
+                  {isResponse ? 'Response to' : ''} {selected.method} {selected.url}
+                  {selected.protocol ? ` (${selected.protocol})` : ''}
+                </span>
+              </div>
+              {isResponse ? (
+                // A paused response carries the request that produced it (reqRaw is always
+                // set), so show that request read-only beside the editable response instead
+                // of the response alone — the operator edits with its context in view.
+                <ReqRespView
+                  className="flex-1"
+                  persistId="intercept-detail"
+                  defaultFraction={0.5}
+                  request={{
+                    title: 'Request',
+                    body: <RawView value={b64Decode(selected.reqRaw)} readOnly wrap={wrap} />,
+                  }}
+                  response={{ title: 'Response (editable)', body: editor }}
+                />
+              ) : (
+                <div className="flex-1 relative min-h-0">{editor}</div>
+              )}
+            </>
+          ) : (
+            <div className="flex-1 flex items-center justify-center text-content-muted text-sm">
+              {anyEnabled
+                ? `Waiting for ${enabled && responsesEnabled ? 'requests and responses' : enabled ? 'requests' : 'responses'}...`
+                : 'Enable intercept to pause traffic'}
+            </div>
+          )
+        }
+      />
 
       {ctxMenu && (
         <ContextMenu

@@ -25,7 +25,7 @@ export default function ChainGrid({ run, onSelect, selectedIndex }: Props) {
 
   return (
     <div className="flex-1 min-h-0 overflow-auto">
-      <table className="text-xs border-collapse">
+      <table className="text-xs border-collapse font-mono">
         <thead className="sticky top-0 bg-surface-card z-10">
           <tr>
             <th className="text-left px-2 py-1.5 border-b border-border font-normal text-content-secondary sticky left-0 bg-surface-card min-w-56">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { FileJson, Search } from 'lucide-react'
+import Button from '../components/ui/Button'
 import { api } from '../lib/api'
 import { useSJStore, type SJSubTab, type SJProfile } from '../stores/sjStore'
 import type { SJNavState } from '../lib/sjTypes'
@@ -240,18 +241,12 @@ function NoDocument({ onLoad, onBrute }: { onLoad: () => void; onBrute: () => vo
         against them, and run them through Joro's proxy so they land in History and Detect.
       </div>
       <div className="flex items-center gap-2">
-        <button
-          onClick={onLoad}
-          className="px-4 py-1.5 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black text-xs font-semibold"
-        >
+        <Button variant="secondary" onClick={onLoad}>
           Load a document
-        </button>
-        <button
-          onClick={onBrute}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-surface-input hover:bg-surface-hover text-content-secondary text-xs"
-        >
-          <Search size={12} /> Brute-force for one
-        </button>
+        </Button>
+        <Button variant="ghost" icon={<Search size={12} />} onClick={onBrute}>
+          Brute-force for one
+        </Button>
       </div>
     </div>
   )

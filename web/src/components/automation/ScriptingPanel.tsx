@@ -19,6 +19,7 @@ import { useAutomationStore } from '../../stores/automationStore'
 import { useTriggerStore } from '../../stores/triggerStore'
 import { useToastStore } from '../../stores/toastStore'
 import ConfirmModal from '../ConfirmModal'
+import Button from '../ui/Button'
 import ScriptEditor, { OPERATOR_STARTED, blankManifest, starterSource, type EditorDraft } from './ScriptEditor'
 import TriggerEditor from './TriggerEditor'
 
@@ -317,14 +318,15 @@ export default function ScriptingPanel() {
       <div className="w-56 shrink-0 border-r border-border overflow-y-auto flex flex-col">
         <div className="sticky top-0 bg-surface-card border-b border-border-subtle px-2 py-1.5 flex items-center gap-1 z-10">
           <div className="relative">
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Plus size={11} strokeWidth={2.4} aria-hidden="true" />}
               onClick={() => setNewOpen((o) => !o)}
-              className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-sm bg-accent-secondary hover:bg-accent-secondary-hover text-black font-semibold"
             >
-              <Plus size={11} strokeWidth={2.4} aria-hidden="true" />
               New
               <ChevronDown size={10} strokeWidth={2.4} aria-hidden="true" />
-            </button>
+            </Button>
             {newOpen && (
               <>
                 {/* A backdrop rather than a blur handler: a click on one of the items below

@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { api } from '../lib/api'
+import ModalShell from './ui/ModalShell'
+import Button from './ui/Button'
 import { useUpdateStore } from '../stores/updateStore'
 
 const NEW_CONFIG = '__new__'
@@ -7,6 +9,7 @@ const NEW_CONFIG = '__new__'
 export default function UpdateBanner() {
   const { info, dismissed, updating, status, setInfo, dismiss, setUpdating, setStatus } = useUpdateStore()
   const [showModal, setShowModal] = useState(false)
+  const titleId = useId()
   const [saveUser, setSaveUser] = useState(true)
   const [saveProject, setSaveProject] = useState(true)
   const [userConfigName, setUserConfigName] = useState('pre-update')
@@ -116,25 +119,19 @@ export default function UpdateBanner() {
           </a>
         </span>
         <div className="flex items-center gap-2 ml-4">
-          <button
-            onClick={() => setShowModal(true)}
-            className="px-2 py-0.5 rounded text-xs bg-accent-secondary text-black hover:bg-accent-secondary-hover"
-          >
+          <Button variant="secondary" size="sm" onClick={() => setShowModal(true)}>
             Update Now
-          </button>
-          <button
-            onClick={dismiss}
-            className="text-content-muted hover:text-content-primary text-xs"
-          >
+          </Button>
+          <Button variant="subtle" size="sm" onClick={dismiss}>
             Dismiss
-          </button>
+          </Button>
         </div>
       </div>
 
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="bg-surface-card border border-border rounded-lg p-4 w-[28rem] space-y-3">
-            <h3 className="text-sm font-semibold text-content-primary">Update & Restart</h3>
+        <ModalShell onClose={() => setShowModal(false)} widthClass="max-w-[28rem]" closeOnBackdrop={false} labelledBy={titleId}>
+          <div className="p-4 space-y-3">
+            <h3 id={titleId} className="text-sm font-semibold text-content-primary">Update & Restart</h3>
             <p className="text-xs text-content-secondary">
               Joro will pull the latest changes, rebuild, and restart. Unsaved scope rules, noise
               patterns, match/replace rules, request history, and highlights will be lost.
@@ -215,21 +212,15 @@ export default function UpdateBanner() {
             )}
 
             <div className="flex justify-end gap-2 pt-1">
-              <button
-                onClick={() => setShowModal(false)}
-                className="px-3 py-1 rounded text-xs text-content-secondary hover:text-content-primary hover:bg-surface-hover"
-              >
+              <Button variant="subtle" size="sm" onClick={() => setShowModal(false)}>
                 Cancel
-              </button>
-              <button
-                onClick={handleUpdate}
-                className="px-3 py-1 rounded text-xs bg-accent-secondary text-black hover:bg-accent-secondary-hover"
-              >
+              </Button>
+              <Button variant="secondary" size="sm" onClick={handleUpdate}>
                 Update & Restart
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
+        </ModalShell>
       )}
     </>
   )
