@@ -131,12 +131,26 @@ export default function C2Graph({ topo, handlers }: C2GraphProps) {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeContextMenu={(e, node) => {
-          if (node.type !== 'implant') return
           e.preventDefault()
-          setMenu({ x: e.clientX, y: e.clientY, items: buildImplantMenu(node.data as unknown as ImplantNodeData, handlers) })
+          let items: MenuItem[]
+          if (node.type === 'implant') {
+            items = buildImplantMenu(node.data as unknown as ImplantNodeData, handlers)
+          } else if (node.type === 'server') {
+            const d = node.data as unknown as ServerNodeData
+            items = [{ label: `Copy ${d.label.toLowerCase()} address`, onClick: () => handlers.copyText(d.sub) }]
+          } else {
+            const d = node.data as unknown as JoroNodeData
+            const host = d.localHost ? `${d.localHost.hostname} ${d.localHost.ip}`.trim() : 'JORO'
+            items = [{ label: 'Copy host', onClick: () => handlers.copyText(host) }]
+          }
+          setMenu({ x: e.clientX, y: e.clientY, items })
         }}
+        onPaneContextMenu={(e) => { e.preventDefault(); setMenu(null) }}
         onPaneClick={() => setMenu(null)}
         fitView
+        // Center the cluster with generous breathing room and never zoom past ~0.9
+        // on load, so the default view reads as a map rather than a close-up.
+        fitViewOptions={{ padding: 0.3, maxZoom: 0.9, minZoom: 0.2 }}
         minZoom={0.2}
         maxZoom={2}
         proOptions={{ hideAttribution: true }}

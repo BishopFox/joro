@@ -105,8 +105,9 @@ export default function ConsoleTabs({ leading }: { leading: LeadingTab[] }) {
         ))}
         <button
           onClick={openPicker}
-          className="ml-auto px-1.5 py-1 text-content-muted hover:text-content-primary shrink-0"
+          className="px-2 py-1 text-content-muted hover:text-content-primary hover:bg-surface-input rounded-t-sm shrink-0"
           aria-label="Open session console"
+          title="Open a session console"
         >
           <Plus size={13} />
         </button>

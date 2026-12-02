@@ -7,6 +7,7 @@ import Button from '../components/ui/Button'
 import Console from '../components/Console'
 import ConsoleTabs from '../components/ConsoleTabs'
 import C2Graph from '../components/c2/C2Graph'
+import SplitPane from '../components/ui/SplitPane'
 import { useExecutorStore, type ConsoleContext } from '../stores/executorStore'
 import type { DispatchHooks } from '../lib/c2Console'
 import { useC2MenuHandlers, useC2Topo } from '../lib/useC2Actions'
@@ -57,7 +58,6 @@ export default function Executor() {
   const c2Topo = useC2Topo()
   const c2Handlers = useC2MenuHandlers()
   useC2Topology(sliverConnected || mythicConnected)
-  const showMap = sliverConnected || mythicConnected
 
   // Fetch available execution providers on mount.
   useEffect(() => {
@@ -231,30 +231,22 @@ export default function Executor() {
     ? 'Configure connection above and run commands below'
     : isConfigured ? "Type 'help' for available commands" : 'Connect above to execute commands below'
 
-  return (
-    <div className="flex flex-col flex-1 min-h-0 p-3 gap-3">
-      {/* Attack-path map — the same interactive C2 map as the dashboard, usable as
-          an execution GUI right here. Shown once a C2 provider is connected. */}
-      {showMap && (
-        <div className="bg-surface-card rounded border border-border">
-          <button
-            onClick={() => setMapOpen((v) => !v)}
-            className="flex items-center gap-1.5 w-full px-3 py-2 text-xs font-semibold text-content-muted uppercase tracking-wide hover:text-content-primary"
-          >
-            {mapOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            Attack-path map
-            <span className="ml-1 normal-case tracking-normal text-content-muted font-normal">· right-click an implant to interact</span>
-          </button>
-          {mapOpen && (
-            <div className="h-72 border-t border-border">
-              <C2Graph topo={c2Topo} handlers={c2Handlers} />
-            </div>
-          )}
-        </div>
-      )}
+  // The map header (collapse toggle) is reused whether the map is expanded (as the
+  // top pane's header) or collapsed (as a thin bar above the lower split).
+  const mapHeaderBtn = (
+    <button
+      onClick={() => setMapOpen((v) => !v)}
+      className="flex items-center gap-1.5 w-full px-3 py-2 text-xs font-semibold text-content-muted uppercase tracking-wide hover:text-content-primary shrink-0"
+    >
+      {mapOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      Network Graph
+      <span className="ml-1 normal-case tracking-normal text-content-muted font-normal">· right-click an implant to interact</span>
+    </button>
+  )
 
-      {/* Connection form */}
-      <div className="bg-surface-card rounded border border-border p-3">
+  // Connection form (middle section) — scrolls within its resizable pane.
+  const connectionSection = (
+    <div className="bg-surface-card rounded border border-border p-3 h-full overflow-auto">
         <div className="flex items-center gap-3 mb-2">
           <h2 className="text-xs font-semibold text-content-muted uppercase tracking-wide">Connection</h2>
           <div className="flex gap-1 bg-surface-input rounded-sm p-0.5">
@@ -447,27 +439,77 @@ export default function Executor() {
             )
           })()
         )}
-      </div>
+    </div>
+  )
 
-      {/* Terminal — the provider console is the leading tab; session consoles opened
-          from the map appear alongside it. */}
-      <div className="flex-1 min-h-0 flex flex-col bg-surface-card rounded border border-border">
-        <ConsoleTabs
-          leading={[{
-            key: 'provider',
-            label: providerLabel,
-            content: (
-              <Console
-                ctx={pageCtx}
-                hooks={hooks}
-                enabled={isConfigured}
-                placeholder={execMode === 'sliver' || execMode === 'mythic' ? 'help' : 'whoami'}
-                emptyHint={emptyHint}
-              />
-            ),
-          }]}
+  // Command window (bottom section) — the provider console is the leading tab;
+  // session consoles opened from the map appear alongside it.
+  const commandWindow = (
+    <div className="h-full min-h-0 flex flex-col bg-surface-card rounded border border-border">
+      <ConsoleTabs
+        leading={[{
+          key: 'provider',
+          label: providerLabel,
+          content: (
+            <Console
+              ctx={pageCtx}
+              hooks={hooks}
+              enabled={isConfigured}
+              placeholder={execMode === 'sliver' || execMode === 'mythic' ? 'help' : 'whoami'}
+              emptyHint={emptyHint}
+            />
+          ),
+        }]}
+      />
+    </div>
+  )
+
+  // Connection ↕ Command window, both drag-resizable and persisted.
+  const lowerSplit = (
+    <SplitPane
+      direction="vertical"
+      persistId="executor-lower"
+      defaultFraction={0.32}
+      min={0.12}
+      max={0.78}
+      className="flex-1 min-h-0"
+      firstClassName="pb-1.5"
+      secondClassName="pt-1.5"
+      first={connectionSection}
+      second={commandWindow}
+    />
+  )
+
+  // Three sections — Network Graph (top), Connection (middle), Command Window
+  // (bottom) — each drag-resizable. The map is a resizable pane when expanded and a
+  // thin header bar when collapsed, freeing the space below for the command window.
+  return (
+    <div className="flex flex-col flex-1 min-h-0 p-3">
+      {mapOpen ? (
+        <SplitPane
+          direction="vertical"
+          persistId="executor-map"
+          defaultFraction={0.4}
+          min={0.15}
+          max={0.78}
+          className="flex-1 min-h-0"
+          secondClassName="pt-1.5"
+          first={
+            <div className="flex flex-col h-full bg-surface-card rounded border border-border">
+              {mapHeaderBtn}
+              <div className="flex-1 min-h-0 border-t border-border">
+                <C2Graph topo={c2Topo} handlers={c2Handlers} />
+              </div>
+            </div>
+          }
+          second={lowerSplit}
         />
-      </div>
+      ) : (
+        <div className="flex flex-col flex-1 min-h-0">
+          <div className="bg-surface-card rounded border border-border shrink-0 mb-1.5">{mapHeaderBtn}</div>
+          {lowerSplit}
+        </div>
+      )}
     </div>
   )
 }
