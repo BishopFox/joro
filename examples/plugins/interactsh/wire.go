@@ -72,17 +72,26 @@ type serverInteraction struct {
 	Timestamp     time.Time `json:"timestamp"`
 }
 
-// newHTTPClient returns an http.Client scoped to one server. InsecureSkipVerify
-// is opt-in per instance (off by default) — self-hosted interactsh deployments
-// overwhelmingly use self-signed or internal-CA certs, so without this toggle
-// the plugin is unusable for private servers.
-func newHTTPClient(skipVerify bool) *http.Client {
-	return &http.Client{
-		Timeout: requestTimeout,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: skipVerify}, //nolint:gosec // opt-in per instance for self-signed servers
-		},
-	}
+// httpClient returns the server's shared http.Client, building it once on first
+// use. Reuse is mandatory, not an optimisation: the poll loop calls this every
+// 5s, and a fresh Client/Transport per call would strand its idle keep-alive
+// connection on each tick, accumulating thousands of ESTABLISHED sockets over a
+// long-running engagement (enough to exhaust a CGNAT session quota).
+//
+// InsecureSkipVerify is opt-in per instance (off by default) — self-hosted
+// interactsh deployments overwhelmingly use self-signed or internal-CA certs, so
+// without this toggle the plugin is unusable for private servers. It is read
+// once here because skipVerify never changes after a server is constructed.
+func (s *server) httpClient() *http.Client {
+	s.clientOnce.Do(func() {
+		s.client = &http.Client{
+			Timeout: requestTimeout,
+			Transport: &http.Transport{
+				TLSClientConfig: &tls.Config{InsecureSkipVerify: s.skipVerify}, //nolint:gosec // opt-in per instance for self-signed servers
+			},
+		}
+	})
+	return s.client
 }
 
 // generateID returns an n-character lowercase alphanumeric ID using crypto/rand.
@@ -156,8 +165,7 @@ func registerServer(ctx context.Context, srv *server) error {
 		req.Header.Set("Authorization", srv.authToken)
 	}
 
-	client := newHTTPClient(srv.skipVerify)
-	resp, err := client.Do(req)
+	resp, err := srv.httpClient().Do(req)
 	if err != nil {
 		return fmt.Errorf("register request: %w", err)
 	}
@@ -197,8 +205,7 @@ func deregisterServer(ctx context.Context, srv *server) {
 	if srv.authToken != "" {
 		req.Header.Set("Authorization", srv.authToken)
 	}
-	client := newHTTPClient(srv.skipVerify)
-	resp, err := client.Do(req)
+	resp, err := srv.httpClient().Do(req)
 	if err != nil {
 		log.Printf("interactsh: deregister %s: %v", srv.serverURL, err)
 		return
@@ -223,8 +230,7 @@ func pollOnce(ctx context.Context, srv *server, onInteraction func(*serverIntera
 		req.Header.Set("Authorization", srv.authToken)
 	}
 
-	client := newHTTPClient(srv.skipVerify)
-	resp, err := client.Do(req)
+	resp, err := srv.httpClient().Do(req)
 	if err != nil {
 		return fmt.Errorf("poll request: %w", err)
 	}

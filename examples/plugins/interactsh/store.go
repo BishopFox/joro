@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"crypto/rsa"
+	"net/http"
 	"sync"
 	"time"
 )
@@ -29,6 +30,12 @@ type server struct {
 	errMsg        string
 	payloadHost   string
 	cancel        context.CancelFunc
+
+	// One http.Client (and thus one connection pool) per server, built once on
+	// first use. A fresh Client/Transport per poll would leak its idle
+	// keep-alive connection every tick — thousands of them over a long run.
+	clientOnce sync.Once
+	client     *http.Client
 }
 
 type storedInteraction struct {
