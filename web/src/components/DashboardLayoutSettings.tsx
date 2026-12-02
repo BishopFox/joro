@@ -145,20 +145,20 @@ export default function DashboardLayoutSettings({
           </div>
         ))}
 
-        {/* The bottom bar is a fixed Team Chat + Active Users strip; the only control is
-            whether it shows. On the Default it is pinned on (disabled). When off, the row
-            area flexes to fill the page. */}
+        {/* The bottom bar is a fixed Team Chat + Consoles / Active Users strip; the only
+            control is whether it shows. On the Default it is pinned on (disabled). When off,
+            the row area flexes to fill the page. */}
         <label className="flex items-center justify-between gap-3 py-1.5">
           <span className="min-w-0 truncate text-xs text-content-secondary">
             Show Chat
-            <span className="ml-1 text-content-muted">· Team Chat + Active Users</span>
+            <span className="ml-1 text-content-muted">· Team Chat + Consoles / Active Users</span>
           </span>
           <input
             type="checkbox"
             checked={modeLayout.slots.barMain !== NO_WIDGET}
             disabled={locked}
             onChange={(e) => {
-              setSlot(editing, 'barMain', e.target.checked ? 'team-chat' : NO_WIDGET)
+              setSlot(editing, 'barMain', e.target.checked ? 'team-console' : NO_WIDGET)
               setSlot(editing, 'barAside', e.target.checked ? 'active-users' : NO_WIDGET)
             }}
             className="disabled:opacity-50 disabled:cursor-not-allowed"

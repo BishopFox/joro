@@ -321,7 +321,8 @@ export interface ModeLayout {
 
 // Local default: the curated intel console. Threat Intel leads as the hero over the operator's
 // own findings/interactions, beside a single CISA KEV box; the CVE ticker rides above the page,
-// and Team Chat + Active Users are pinned to the bottom bar (always present, both modes).
+// and the Team Chat + Consoles widget (chat pinned leftmost, C2 session consoles alongside) +
+// Active Users are pinned to the bottom bar (always present, both modes).
 export const DEFAULT_LOCAL_LAYOUT: ModeLayout = {
   preset: 'intel',
   slots: {
@@ -329,7 +330,7 @@ export const DEFAULT_LOCAL_LAYOUT: ModeLayout = {
     findings: 'detect-findings',
     interactions: 'recent-interactions',
     kev: 'kev-feed',
-    barMain: 'team-chat',
+    barMain: 'team-console',
     barAside: 'active-users',
   },
 }

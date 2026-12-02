@@ -396,6 +396,12 @@ func decodeJobSummary(data []byte) (uint32, string) {
 // ---------------------------------------------------------------------------
 
 // SessionInfo holds decoded session data.
+//
+// Field numbers below are from clientpb.Session (see the package header's proto
+// reference). PeerID in particular is field 25 (int64) and is the pivot-peer
+// identifier used to reconcile a session with the PivotGraph — a wrong number
+// here reads as a zero PeerID with no error, so it is part of the keep-in-sync
+// obligation noted on decodePivotGraph.
 type SessionInfo struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
@@ -406,6 +412,7 @@ type SessionInfo struct {
 	Transport     string `json:"transport"`
 	Username      string `json:"username"`
 	Version       string `json:"version"`
+	PeerID        int64  `json:"peerId,omitempty"`
 }
 
 func decodeSession(data []byte) SessionInfo {
@@ -417,7 +424,8 @@ func decodeSession(data []byte) SessionInfo {
 		}
 		data = data[n:]
 
-		if typ == protowire.BytesType {
+		switch typ {
+		case protowire.BytesType:
 			v, n := protowire.ConsumeBytes(data)
 			if n < 0 {
 				return s
@@ -442,10 +450,17 @@ func decodeSession(data []byte) SessionInfo {
 				s.RemoteAddress = string(v)
 			case 16:
 				s.Version = string(v)
-			default:
-				// skip unknown bytes field
 			}
-		} else {
+		case protowire.VarintType:
+			v, n := protowire.ConsumeVarint(data)
+			if n < 0 {
+				return s
+			}
+			data = data[n:]
+			if num == 25 { // Session.PeerID (int64)
+				s.PeerID = int64(v)
+			}
+		default:
 			var ok bool
 			data, ok = skipField(data, typ)
 			if !ok {
@@ -454,6 +469,86 @@ func decodeSession(data []byte) SessionInfo {
 		}
 	}
 	return s
+}
+
+// ---------------------------------------------------------------------------
+// Pivot graph (attack-path edges between sessions)
+// ---------------------------------------------------------------------------
+
+// PivotEdge is one parent->child pivot relationship, addressed by Session.ID so
+// it lines up with the session/beacon node ids the UI already uses.
+type PivotEdge struct {
+	ParentID string `json:"parentId"`
+	ChildID  string `json:"childId"`
+}
+
+// decodePivotGraph decodes a clientpb.PivotGraph into flat parent->child edges.
+//
+// Keep-in-sync with upstream Sliver proto (clientpb.PivotGraph / PivotGraphEntry):
+//   PivotGraph      { repeated PivotGraphEntry Children = 1 }
+//   PivotGraphEntry { int64 PeerID = 1; Session Session = 2; string Name = 3;
+//                     repeated PivotGraphEntry Children = 4 }
+// These field numbers, like every hand-decoded Sliver field, must be verified
+// against the upstream proto when bumping Sliver support — a wrong number is read
+// as empty here with no error, so pivots would silently vanish rather than fail.
+// Top-level entries are rooted at the teamserver (already drawn as server->session
+// edges), so only the nested parent->child relationships are emitted here.
+func decodePivotGraph(data []byte) []PivotEdge {
+	edges := []PivotEdge{}
+	// PivotGraph.Children = field 1 (repeated PivotGraphEntry)
+	eachSubmsg(data, 1, func(entry []byte) {
+		walkPivotEntry(entry, &edges)
+	})
+	return edges
+}
+
+// walkPivotEntry emits a parent->child edge for each child of entry, then recurses.
+func walkPivotEntry(entry []byte, edges *[]PivotEdge) {
+	parentID := pivotEntrySessionID(entry)
+	// PivotGraphEntry.Children = field 4 (repeated PivotGraphEntry)
+	eachSubmsg(entry, 4, func(child []byte) {
+		childID := pivotEntrySessionID(child)
+		if parentID != "" && childID != "" {
+			*edges = append(*edges, PivotEdge{ParentID: parentID, ChildID: childID})
+		}
+		walkPivotEntry(child, edges)
+	})
+}
+
+// pivotEntrySessionID returns Session.ID (entry field 2 -> Session field 1).
+func pivotEntrySessionID(entry []byte) string {
+	var id string
+	eachSubmsg(entry, 2, func(sess []byte) {
+		id = decodeStringField1(sess) // Session.ID = field 1
+	})
+	return id
+}
+
+// eachSubmsg calls fn with the bytes value of every field whose number is field.
+func eachSubmsg(data []byte, field protowire.Number, fn func([]byte)) {
+	for len(data) > 0 {
+		num, typ, n := protowire.ConsumeTag(data)
+		if n < 0 {
+			return
+		}
+		data = data[n:]
+		if typ == protowire.BytesType {
+			v, n := protowire.ConsumeBytes(data)
+			if n < 0 {
+				return
+			}
+			data = data[n:]
+			if num == field {
+				fn(v)
+			}
+			continue
+		}
+		var ok bool
+		data, ok = skipField(data, typ)
+		if !ok {
+			return
+		}
+	}
 }
 
 // decodeSessions decodes a clientpb.Sessions message (field 1 = repeated Session).

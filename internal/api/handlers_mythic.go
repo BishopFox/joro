@@ -65,7 +65,14 @@ func (s *APIServer) handleMythicCallbacks(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"callbacks": callbacks})
+	// Pivot edges are best-effort: a Mythic whose schema lacks the fields errors
+	// here, which means "no edges", not a failed callback listing.
+	edges, err := s.mythicClient.ListCallbackEdges(r.Context())
+	if err != nil {
+		edges = []mythic.CallbackEdge{}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"callbacks": callbacks, "edges": edges})
 }
 
 // handleMythicCommand dispatches a mythic-client REPL command.
@@ -77,6 +84,9 @@ func (s *APIServer) handleMythicCommand(w http.ResponseWriter, r *http.Request) 
 
 	var body struct {
 		Input string `json:"input"`
+		// CallbackID targets a specific callback (its display_id); 0 runs against
+		// the active callback (the Execute-page REPL).
+		CallbackID int `json:"callbackId"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -88,7 +98,12 @@ func (s *APIServer) handleMythicCommand(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	result := s.mythicClient.Dispatch(r.Context(), body.Input)
+	var result mythic.CommandResult
+	if body.CallbackID != 0 {
+		result = s.mythicClient.DispatchTo(r.Context(), body.Input, body.CallbackID)
+	} else {
+		result = s.mythicClient.Dispatch(r.Context(), body.Input)
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 

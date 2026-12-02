@@ -72,9 +72,17 @@ func (s *APIServer) handleSliverSessions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// Pivot edges are best-effort: a teamserver that predates the PivotGraph RPC
+	// errors here, which means "no pivots", not a failed session listing.
+	pivots, err := s.sliverClient.PivotGraph(r.Context())
+	if err != nil {
+		pivots = []sliver.PivotEdge{}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"sessions": sessions,
 		"beacons":  beacons,
+		"pivots":   pivots,
 	})
 }
 
@@ -120,6 +128,10 @@ func (s *APIServer) handleSliverCommand(w http.ResponseWriter, r *http.Request) 
 
 	var body struct {
 		Input string `json:"input"`
+		// SessionID (+ IsBeacon) targets a specific session/beacon; empty runs
+		// against the active session (the Execute-page REPL).
+		SessionID string `json:"sessionId"`
+		IsBeacon  bool   `json:"isBeacon"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON")
@@ -131,7 +143,12 @@ func (s *APIServer) handleSliverCommand(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	result := s.sliverClient.Dispatch(r.Context(), body.Input)
+	var result sliver.CommandResult
+	if body.SessionID != "" {
+		result = s.sliverClient.DispatchTo(r.Context(), body.Input, body.SessionID, body.IsBeacon)
+	} else {
+		result = s.sliverClient.Dispatch(r.Context(), body.Input)
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 

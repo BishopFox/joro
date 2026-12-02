@@ -23,8 +23,23 @@ type CommandResult struct {
 	Disconnected bool `json:"disconnected,omitempty"`
 }
 
-// Dispatch parses a command string and routes it to the appropriate RPC.
+// Dispatch parses a command string and routes it to the appropriate RPC,
+// resolving session-level commands against the active session.
 func (c *Client) Dispatch(ctx context.Context, input string) CommandResult {
+	return c.dispatch(ctx, input, "", false, false)
+}
+
+// DispatchTo is Dispatch with an explicit session/beacon target. Session-level
+// commands run against (sessionID, isBeacon) instead of the active session, so a
+// per-session console does not race the single active-session cursor that the
+// Execute-page REPL and `use`/`background` drive. Server-level commands (sessions,
+// use, jobs, listeners, ...) are unaffected by the target. The caller supplies
+// isBeacon because it already knows the node's kind, avoiding a lookup per command.
+func (c *Client) DispatchTo(ctx context.Context, input, sessionID string, isBeacon bool) CommandResult {
+	return c.dispatch(ctx, input, sessionID, isBeacon, true)
+}
+
+func (c *Client) dispatch(ctx context.Context, input, targetID string, targetBeacon, targeted bool) CommandResult {
 	args := shellSplit(input)
 	if len(args) == 0 {
 		return CommandResult{}
@@ -99,8 +114,12 @@ func (c *Client) Dispatch(ctx context.Context, input string) CommandResult {
 		return CommandResult{Output: fmt.Sprintf("Command '%s' is not yet implemented in this client", cmd)}
 	}
 
-	// Session-level commands (require active session)
+	// Session-level commands run against the target when one is given, else the
+	// active session.
 	sessionID, _, isBeacon := c.GetActiveSession()
+	if targeted {
+		sessionID, isBeacon = targetID, targetBeacon
+	}
 	if sessionID == "" {
 		return CommandResult{Error: fmt.Sprintf("Unknown command '%s'. No active session - use 'use <id>' to interact with a session.", cmd)}
 	}

@@ -23,17 +23,35 @@ type CommandResult struct {
 // replVerbs are the Joro-side commands handled here (not passed to the agent).
 const replVerbs = "callbacks, use <id>, background, tasks, download <path>, upload <path>, clear, exit"
 
-// Dispatch parses and executes one REPL line against the Mythic server.
+// Dispatch parses and executes one REPL line against the active callback.
 func (c *Client) Dispatch(ctx context.Context, input string) CommandResult {
+	return c.dispatch(ctx, input, 0, false)
+}
+
+// DispatchTo is Dispatch with an explicit callback target (its display_id), so a
+// per-callback console does not race the single active-callback cursor the
+// Execute-page REPL and `use`/`background` drive. The `callbacks`/`use` verbs still
+// operate on the active callback; task-issuing verbs use the target.
+func (c *Client) DispatchTo(ctx context.Context, input string, callbackDisplayID int) CommandResult {
+	return c.dispatch(ctx, input, callbackDisplayID, true)
+}
+
+func (c *Client) dispatch(ctx context.Context, input string, targetID int, targeted bool) CommandResult {
 	parts := shellSplit(input)
 	if len(parts) == 0 {
 		return CommandResult{}
 	}
 	verb := strings.ToLower(parts[0])
 
+	// Task-issuing verbs use the target callback when one is given, else the active.
+	id, _ := c.GetActiveCallback()
+	if targeted {
+		id = targetID
+	}
+
 	switch verb {
 	case "help":
-		return c.cmdHelp(ctx)
+		return c.cmdHelp(ctx, id)
 	case "callbacks", "sessions":
 		return c.cmdCallbacks(ctx)
 	case "use":
@@ -42,23 +60,26 @@ func (c *Client) Dispatch(ctx context.Context, input string) CommandResult {
 		c.ClearActiveCallback()
 		return CommandResult{Output: "[*] Backgrounded active callback", CallbackChanged: true}
 	case "tasks":
-		return c.cmdTasks(ctx)
+		return c.cmdTasks(ctx, id)
 	case "download":
-		return c.cmdDownload(ctx, parts)
+		return c.cmdDownload(ctx, id, parts)
 	case "exit", "quit":
 		return CommandResult{Output: "[*] Disconnected from Mythic", Disconnected: true}
 	default:
-		return c.cmdTask(ctx, parts[0], input)
+		return c.cmdTask(ctx, id, parts[0], input)
 	}
 }
 
-func (c *Client) cmdHelp(ctx context.Context) CommandResult {
+func (c *Client) cmdHelp(ctx context.Context, id int) CommandResult {
 	var sb strings.Builder
 	sb.WriteString("Joro commands: ")
 	sb.WriteString(replVerbs)
 	sb.WriteString("\n")
 
-	id, name := c.GetActiveCallback()
+	name := ""
+	if active, activeName := c.GetActiveCallback(); active == id {
+		name = activeName
+	}
 	if id == 0 {
 		sb.WriteString("\nNo active callback. Run 'callbacks' then 'use <display_id>' to select one.")
 		return CommandResult{Output: sb.String()}
@@ -127,8 +148,7 @@ func (c *Client) cmdUse(ctx context.Context, parts []string) CommandResult {
 	return CommandResult{Error: fmt.Sprintf("no active callback with id %d", displayID)}
 }
 
-func (c *Client) cmdTasks(ctx context.Context) CommandResult {
-	id, _ := c.GetActiveCallback()
+func (c *Client) cmdTasks(ctx context.Context, id int) CommandResult {
 	if id == 0 {
 		return CommandResult{Error: "no active callback — use <display_id> first"}
 	}
@@ -148,8 +168,7 @@ func (c *Client) cmdTasks(ctx context.Context) CommandResult {
 	return CommandResult{Output: strings.TrimRight(sb.String(), "\n")}
 }
 
-func (c *Client) cmdDownload(ctx context.Context, parts []string) CommandResult {
-	id, _ := c.GetActiveCallback()
+func (c *Client) cmdDownload(ctx context.Context, id int, parts []string) CommandResult {
 	if id == 0 {
 		return CommandResult{Error: "no active callback — use <display_id> first"}
 	}
@@ -175,11 +194,10 @@ func (c *Client) cmdDownload(ctx context.Context, parts []string) CommandResult 
 	}
 }
 
-// cmdTask issues an arbitrary command to the active callback as a Mythic task and
-// waits for its output. command is the verb; fullInput is the whole line so the
-// remainder (verbatim) becomes the task params.
-func (c *Client) cmdTask(ctx context.Context, command, fullInput string) CommandResult {
-	id, _ := c.GetActiveCallback()
+// cmdTask issues an arbitrary command to callback id as a Mythic task and waits for
+// its output. command is the verb; fullInput is the whole line so the remainder
+// (verbatim) becomes the task params.
+func (c *Client) cmdTask(ctx context.Context, id int, command, fullInput string) CommandResult {
 	if id == 0 {
 		return CommandResult{Error: "no active callback — run 'callbacks' then 'use <display_id>'"}
 	}

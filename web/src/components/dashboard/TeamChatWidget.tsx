@@ -26,7 +26,9 @@ const SLASH_HELP = [
   '/help - show this help',
 ].join('\n')
 
-export default function TeamChatWidget() {
+// TeamChatBody is the chat content without panel chrome, so it renders both as the
+// standalone Team Chat widget and as the pinned leading tab of the console widget.
+export function TeamChatBody() {
   const settings = useSettingsStore((s) => s.settings)
   const setSettings = useSettingsStore((s) => s.setSettings)
   const teamMode = isTeamMode(settings)
@@ -187,13 +189,7 @@ export default function TeamChatWidget() {
   const error = flagError || flaggedError
 
   return (
-    <DashboardPanel
-      title="Team Chat"
-      headerExtra={
-        !teamMode ? <span className="ml-2 text-content-muted text-xs">(local only)</span> : undefined
-      }
-      bodyClassName="flex-1 min-h-0 flex flex-col"
-    >
+    <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
         {teamMode ? (
           teamMessages.length === 0 ? (
@@ -283,6 +279,20 @@ export default function TeamChatWidget() {
           }}
         />
       )}
+    </div>
+  )
+}
+
+export default function TeamChatWidget() {
+  const settings = useSettingsStore((s) => s.settings)
+  const teamMode = isTeamMode(settings)
+  return (
+    <DashboardPanel
+      title="Team Chat"
+      headerExtra={!teamMode ? <span className="ml-2 text-content-muted text-xs">(local only)</span> : undefined}
+      bodyClassName="flex-1 min-h-0 flex flex-col"
+    >
+      <TeamChatBody />
     </DashboardPanel>
   )
 }

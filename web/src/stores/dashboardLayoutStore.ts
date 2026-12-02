@@ -15,7 +15,7 @@ const STORAGE_KEY = 'joro-dashboard-layout'
 // The dashboard's bottom-bar height used to live under its own key.
 const LEGACY_HEIGHT_KEY = 'joro-chat-height'
 
-export const LAYOUT_VERSION = 4
+export const LAYOUT_VERSION = 5
 export const DEFAULT_BAR_HEIGHT = 256
 export const MIN_BAR_HEIGHT = 100
 export const MAX_BAR_HEIGHT = 600
@@ -129,10 +129,26 @@ function migrateV2(obj: Partial<DashboardLayout>): Partial<DashboardLayout> {
 function migrateV3(obj: Partial<DashboardLayout>): Partial<DashboardLayout> {
   return {
     ...obj,
-    version: LAYOUT_VERSION,
+    version: 4,
     local: { ...DEFAULT_LOCAL_LAYOUT, slots: { ...DEFAULT_LOCAL_LAYOUT.slots } },
     team: { ...DEFAULT_TEAM_LAYOUT, slots: { ...DEFAULT_TEAM_LAYOUT.slots } },
   }
+}
+
+// migrateV4 upgrades a version-4 blob to version 5: the pinned bottom-bar chat widget
+// becomes the Team Chat + Consoles widget (chat still leftmost, plus C2 session
+// consoles the map opens). Only a barMain still holding the old 'team-chat' default is
+// swapped, so an operator who put something else there keeps it; same "only where it
+// still holds the default" discipline as migrateV1/V2. Both modes are patched.
+function migrateV4(obj: Partial<DashboardLayout>): Partial<DashboardLayout> {
+  const patch = (m: unknown): unknown => {
+    const l = m as { preset?: unknown; slots?: Record<string, unknown> } | undefined
+    if (l?.slots && l.slots.barMain === 'team-chat') {
+      return { ...l, slots: { ...l.slots, barMain: 'team-console' } }
+    }
+    return m
+  }
+  return { ...obj, version: LAYOUT_VERSION, local: patch(obj.local) as ModeLayout, team: patch(obj.team) as ModeLayout }
 }
 
 // isV2DefaultLocal reports whether a stored local layout is the pristine v2 grid default: the
@@ -161,6 +177,7 @@ export function sanitize(raw: unknown): DashboardLayout {
   if (obj.version === 1) obj = migrateV1(obj)
   if (obj.version === 2) obj = migrateV2(obj)
   if (obj.version === 3) obj = migrateV3(obj)
+  if (obj.version === 4) obj = migrateV4(obj)
   if (obj.version !== LAYOUT_VERSION) return defaults()
   return {
     version: LAYOUT_VERSION,

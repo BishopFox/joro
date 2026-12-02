@@ -1,13 +1,13 @@
 import { create } from 'zustand'
 import type { CallbackInteraction, CallbackToken } from './callbackStore'
 import type { XSSFire, XSSProbe } from './xssHunterStore'
-import type { SliverSession } from '../components/NetworkGraph'
+import type { SliverSession, PivotEdge, CallbackEdge } from '../lib/c2Types'
 import type { AutomationAudit } from '../lib/api'
 
 // dashboardDataStore holds the data polled by useDashboardPolling on behalf of
 // the dashboard widgets. It is a store rather than a React context so widgets
 // subscribe with narrow selectors — a context value would re-render every
-// widget (including the NetworkGraph SVG) on each 5s tick.
+// widget (including the C2 map) on each 5s tick.
 //
 // Data already owned elsewhere is NOT duplicated here: flagged requests live in
 // teamFlaggedStore (WS-fed), findings live in detectStore.
@@ -29,12 +29,16 @@ export interface SliverInfo {
   lport: number
   sessions: SliverSession[]
   beacons: SliverSession[]
+  // pivots are parent->child attack-path edges between sessions/beacons.
+  pivots: PivotEdge[]
 }
 
 export interface MythicInfo {
   connected: boolean
   url: string
   callbacks: SliverSession[]
+  // edges are active p2p routes between callbacks (attack-path edges).
+  edges: CallbackEdge[]
 }
 
 interface CallbackData {
@@ -69,9 +73,10 @@ const emptySliver: SliverInfo = {
   lport: 0,
   sessions: [],
   beacons: [],
+  pivots: [],
 }
 
-const emptyMythic: MythicInfo = { connected: false, url: '', callbacks: [] }
+const emptyMythic: MythicInfo = { connected: false, url: '', callbacks: [], edges: [] }
 
 export const useDashboardDataStore = create<DashboardDataState>((set) => ({
   mode: 'proxy',

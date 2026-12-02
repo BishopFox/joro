@@ -3,6 +3,7 @@ import NetworkGraphWidget from '../components/dashboard/NetworkGraphWidget'
 import RecentInteractionsWidget from '../components/dashboard/RecentInteractionsWidget'
 import FlaggedRequestsWidget from '../components/dashboard/FlaggedRequestsWidget'
 import TeamChatWidget from '../components/dashboard/TeamChatWidget'
+import TeamConsoleWidget from '../components/dashboard/TeamConsoleWidget'
 import ActiveUsersWidget from '../components/dashboard/ActiveUsersWidget'
 import DetectFindingsWidget from '../components/dashboard/DetectFindingsWidget'
 import TechnologiesWidget from '../components/dashboard/TechnologiesWidget'
@@ -21,6 +22,7 @@ export type WidgetId =
   | 'recent-interactions'
   | 'flagged-requests'
   | 'team-chat'
+  | 'team-console'
   | 'active-users'
   | 'detect-findings'
   | 'technologies'
@@ -148,6 +150,15 @@ export const WIDGETS: WidgetDef[] = [
     description: 'Team chat and slash commands; a local scratchpad when solo.',
     needs: ['team'],
     render: () => <TeamChatWidget />,
+  },
+  {
+    // Team Chat pinned as the leftmost tab, plus C2 session consoles the map opens.
+    id: 'team-console',
+    label: 'Team Chat & Consoles',
+    description: 'Team chat plus C2 session consoles — the C2 map’s execution surface.',
+    requiresProxyMode: true,
+    needs: ['team', 'sliver', 'mythic'],
+    render: () => <TeamConsoleWidget />,
   },
   {
     id: 'active-users',

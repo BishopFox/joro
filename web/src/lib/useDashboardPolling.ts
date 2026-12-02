@@ -3,7 +3,7 @@ import { api, ApiError } from './api'
 import { onMythicEvent } from './ws'
 import { buildFindingQuery } from './detectFilters'
 import type { DataNeed } from './dashboardWidgets'
-import type { SliverSession } from '../components/NetworkGraph'
+import type { SliverSession } from '../lib/c2Types'
 import { useDashboardDataStore } from '../stores/dashboardDataStore'
 import { useDetectStore } from '../stores/detectStore'
 import { useTeamConnectionStore } from '../stores/teamConnectionStore'
@@ -39,7 +39,7 @@ export function useDashboardPolling(needs: ReadonlySet<DataNeed>, teamMode: bool
       return // keep prior state on a transient failure
     }
     if (!status.connected) {
-      setMythic({ connected: false, url: '', callbacks: [] })
+      setMythic({ connected: false, url: '', callbacks: [], edges: [] })
       return
     }
     setMythic({ connected: true, url: status.url || '' })
@@ -56,6 +56,7 @@ export function useDashboardPolling(needs: ReadonlySet<DataNeed>, teamMode: bool
           transport: cb.payload_type,
           username: cb.user,
         })),
+        edges: res.edges || [],
       })
     } catch {
       // keep prior callbacks on a transient failure
@@ -109,7 +110,7 @@ export function useDashboardPolling(needs: ReadonlySet<DataNeed>, teamMode: bool
 
     if (sliverRes) {
       if (!sliverRes.connected) {
-        setSliver({ connected: false, lhost: '', lport: 0, sessions: [], beacons: [] })
+        setSliver({ connected: false, lhost: '', lport: 0, sessions: [], beacons: [], pivots: [] })
       } else {
         const base = {
           connected: true,
@@ -118,11 +119,11 @@ export function useDashboardPolling(needs: ReadonlySet<DataNeed>, teamMode: bool
         }
         try {
           const sessRes = await api.sliverSessions()
-          setSliver({ ...base, sessions: sessRes.sessions || [], beacons: sessRes.beacons || [] })
+          setSliver({ ...base, sessions: sessRes.sessions || [], beacons: sessRes.beacons || [], pivots: sessRes.pivots || [] })
         } catch {
           // keep prior sessions/beacons on a transient failure
           const prev = useDashboardDataStore.getState().sliver
-          setSliver({ ...base, sessions: prev.sessions, beacons: prev.beacons })
+          setSliver({ ...base, sessions: prev.sessions, beacons: prev.beacons, pivots: prev.pivots })
         }
       }
     }
