@@ -30,8 +30,10 @@ func (c *Client) Dispatch(ctx context.Context, input string) CommandResult {
 
 // DispatchTo is Dispatch with an explicit callback target (its display_id), so a
 // per-callback console does not race the single active-callback cursor the
-// Execute-page REPL and `use`/`background` drive. The `callbacks`/`use` verbs still
-// operate on the active callback; task-issuing verbs use the target.
+// Execute-page REPL drives. Task-issuing verbs use the target. The cursor-mutating
+// verbs (`use`, `background`/`bg`) are no-ops in a pinned console — they only make
+// sense for the shared Execute REPL, and letting them touch the global cursor here
+// would silently retarget the operator's next REPL command to the wrong callback.
 func (c *Client) DispatchTo(ctx context.Context, input string, callbackDisplayID int) CommandResult {
 	return c.dispatch(ctx, input, callbackDisplayID, true)
 }
@@ -55,8 +57,14 @@ func (c *Client) dispatch(ctx context.Context, input string, targetID int, targe
 	case "callbacks", "sessions":
 		return c.cmdCallbacks(ctx)
 	case "use":
+		if targeted {
+			return CommandResult{Output: "[*] This console is pinned to its callback; 'use' only applies to the Execute console."}
+		}
 		return c.cmdUse(ctx, parts)
 	case "background", "bg":
+		if targeted {
+			return CommandResult{Output: "[*] This console is pinned to its callback; 'background' only applies to the Execute console."}
+		}
 		c.ClearActiveCallback()
 		return CommandResult{Output: "[*] Backgrounded active callback", CallbackChanged: true}
 	case "tasks":

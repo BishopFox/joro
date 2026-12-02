@@ -1565,7 +1565,7 @@ export const api = {
   sliverDisconnect: () =>
     req<{ connected: boolean }>('POST', '/sliver/disconnect'),
   sliverSessions: () =>
-    req<{ sessions: { id: string; name: string; hostname: string; os: string; arch: string; remoteAddress: string; transport: string; username: string; version: string; peerId?: number }[]; beacons: { id: string; name: string; hostname: string; os: string; arch: string; remoteAddress: string; transport: string; username: string; peerId?: number }[]; pivots?: { parentId: string; childId: string }[] }>('GET', '/sliver/sessions'),
+    req<{ sessions: { id: string; name: string; hostname: string; os: string; arch: string; remoteAddress: string; transport: string; username: string; version: string }[]; beacons: { id: string; name: string; hostname: string; os: string; arch: string; remoteAddress: string; transport: string; username: string }[]; pivots?: { peerId: string; parentPeerId?: string; sessionId?: string; name?: string }[] }>('GET', '/sliver/sessions'),
   sliverExecute: (sessionId: string, command: string, args: string[]) =>
     req<{ output: string; error: string }>('POST', '/sliver/execute', { sessionId, command, args }),
   // target, when set, runs session-level commands against that specific

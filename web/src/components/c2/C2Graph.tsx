@@ -71,15 +71,32 @@ function ServerNode({ data }: NodeProps) {
   )
 }
 
+// relAge renders a terse "last seen" age from an epoch-ms timestamp.
+function relAge(ts?: number): string {
+  if (!ts) return 'last known'
+  const secs = Math.max(0, Math.round((Date.now() - ts) / 1000))
+  if (secs < 60) return `last seen ${secs}s ago`
+  const mins = Math.round(secs / 60)
+  if (mins < 60) return `last seen ${mins}m ago`
+  return `last seen ${Math.round(mins / 60)}h ago`
+}
+
 function ImplantNode({ data }: NodeProps) {
   const d = data as unknown as ImplantNodeData
   const hide = useHide()
   const s = d.session
-  const tone = d.kind === 'beacon' ? 'border-semantic-warning' : d.provider === 'mythic' ? 'border-semantic-special' : 'border-accent-secondary'
-  const badge = d.kind === 'beacon' ? 'BCN' : d.kind === 'callback' ? 'AGT' : 'SES'
-  const badgeTone = d.kind === 'beacon' ? 'text-semantic-warning' : d.provider === 'mythic' ? 'text-semantic-special' : 'text-accent-secondary'
+  const stale = d.freshness === 'stale'
+  const liveTone = d.kind === 'beacon' ? 'border-semantic-warning' : d.provider === 'mythic' ? 'border-semantic-special' : 'border-accent-secondary'
+  // A dropped relay / retained node is drawn dimmed with a dashed muted border so it
+  // reads as "last known" rather than a live implant.
+  const tone = stale ? 'border-content-muted border-dashed' : liveTone
+  const badge = d.broken ? 'DOWN' : d.kind === 'beacon' ? 'BCN' : d.kind === 'callback' ? 'AGT' : 'SES'
+  const badgeTone = stale ? 'text-content-muted' : d.kind === 'beacon' ? 'text-semantic-warning' : d.provider === 'mythic' ? 'text-semantic-special' : 'text-accent-secondary'
   return (
-    <div className={`bg-surface-input rounded border-2 ${tone} px-2 py-1.5 w-44`}>
+    <div
+      className={`bg-surface-input rounded border-2 ${tone} px-2 py-1.5 w-44 ${stale ? 'opacity-60' : ''}`}
+      data-status={d.broken ? 'broken' : d.freshness}
+    >
       <Handle type="target" position={Position.Left} style={HANDLE_STYLE} />
       <Handle type="source" position={Position.Right} style={HANDLE_STYLE} />
       <div className="flex items-center gap-1.5">
@@ -87,8 +104,16 @@ function ImplantNode({ data }: NodeProps) {
         <span className="text-xs font-semibold text-content-primary truncate">{hide(s.name || s.hostname)}</span>
         <span className={`ml-auto text-[9px] font-bold shrink-0 ${badgeTone}`}>{badge}</span>
       </div>
-      <div className="text-[10px] text-content-secondary truncate mt-0.5">{hide(s.hostname)}</div>
-      <div className="text-[10px] text-content-muted truncate">{hide(stripPort(s.remoteAddress))} · {s.os}/{s.arch}</div>
+      {d.broken ? (
+        <div className="text-[10px] text-content-muted truncate mt-0.5">Dropped relay · subtree still routed</div>
+      ) : (
+        <>
+          <div className="text-[10px] text-content-secondary truncate mt-0.5">{hide(s.hostname)}</div>
+          <div className="text-[10px] text-content-muted truncate">
+            {stale ? relAge(s.lastSeen) : `${hide(stripPort(s.remoteAddress))} · ${s.os}/${s.arch}`}
+          </div>
+        </>
+      )}
     </div>
   )
 }

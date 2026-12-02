@@ -118,6 +118,7 @@ export default function ConsoleTabs({ leading }: { leading: LeadingTab[] }) {
           activeLeading.content
         ) : activeCtx ? (
           <Console
+            key={activeCtx.key}
             ctx={activeCtx}
             enabled={activeCtx.provider === 'sliver' ? sliverConnected : activeCtx.provider === 'mythic' ? mythicConnected : true}
             placeholder="help"

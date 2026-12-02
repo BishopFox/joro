@@ -72,11 +72,11 @@ func (s *APIServer) handleSliverSessions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Pivot edges are best-effort: a teamserver that predates the PivotGraph RPC
+	// Pivot peers are best-effort: a teamserver that predates the PivotGraph RPC
 	// errors here, which means "no pivots", not a failed session listing.
 	pivots, err := s.sliverClient.PivotGraph(r.Context())
 	if err != nil {
-		pivots = []sliver.PivotEdge{}
+		pivots = []sliver.PivotPeer{}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{

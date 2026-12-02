@@ -121,9 +121,8 @@ export function useDashboardPolling(needs: ReadonlySet<DataNeed>, teamMode: bool
           const sessRes = await api.sliverSessions()
           setSliver({ ...base, sessions: sessRes.sessions || [], beacons: sessRes.beacons || [], pivots: sessRes.pivots || [] })
         } catch {
-          // keep prior sessions/beacons on a transient failure
-          const prev = useDashboardDataStore.getState().sliver
-          setSliver({ ...base, sessions: prev.sessions, beacons: prev.beacons, pivots: prev.pivots })
+          // Transient blip: leave the retained topology as-is (the store keeps it);
+          // re-submitting prior nodes would flip stale ones back to 'current'.
         }
       }
     }

@@ -43,8 +43,8 @@ async function refreshSliver() {
     const res = await api.sliverSessions()
     setSliver({ ...base, sessions: res.sessions || [], beacons: res.beacons || [], pivots: res.pivots || [] })
   } catch {
-    const prev = useDashboardDataStore.getState().sliver
-    setSliver({ ...base, sessions: prev.sessions, beacons: prev.beacons, pivots: prev.pivots })
+    // Transient blip: leave the retained topology exactly as-is rather than
+    // re-submitting it, which would flip stale nodes back to 'current' for a tick.
   }
 }
 

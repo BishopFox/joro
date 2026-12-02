@@ -41,6 +41,7 @@ export function useC2Topo(): C2Topology {
 export function useC2MenuHandlers(): C2MenuHandlers {
   const openConsole = useExecutorStore((s) => s.openConsole)
   const appendOutput = useExecutorStore((s) => s.appendOutput)
+  const removeC2Node = useDashboardDataStore((s) => s.removeC2Node)
 
   return useMemo<C2MenuHandlers>(() => ({
     interact: (ctx) => openConsole(ctx),
@@ -55,5 +56,6 @@ export function useC2MenuHandlers(): C2MenuHandlers {
         () => useToastStore.getState().addToast('Clipboard unavailable', 'error'),
       )
     },
-  }), [openConsole, appendOutput])
+    removeNode: (nodeId) => removeC2Node(nodeId),
+  }), [openConsole, appendOutput, removeC2Node])
 }
