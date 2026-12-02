@@ -21,6 +21,8 @@ import {
   presetOrDefault,
   effectiveSlots,
   rowSlotDefs,
+  renderRoot,
+  defaultCustomGrid,
   PRESETS,
   clearRegionFractions,
 } from '../lib/dashboardPresets'
@@ -202,7 +204,9 @@ export default function Dashboard({ teamMode = false }: DashboardProps) {
   )
   const barMain = slot('barMain', BAR_MAIN_CHROME)
   const barAside = slot('barAside', BAR_ASIDE_CHROME)
-  const showBar = Boolean(barMain || barAside)
+  // The custom layout has no pinned bottom bar — Team Chat and Active Users are ordinary
+  // grid widgets there, placed like any other. The fixed presets keep the shared bar.
+  const showBar = preset.id !== 'custom' && Boolean(barMain || barAside)
   const hasRowWidget = rowSlotDefs(modeLayout).some((s) => resolve(s.key) !== null)
 
   return (
@@ -257,7 +261,10 @@ export default function Dashboard({ teamMode = false }: DashboardProps) {
 
       <div className="flex flex-col flex-1 min-h-0 p-2 pt-1 gap-2">
         {hasRowWidget || (editing && !locked) ? (
-          preset.renderRow({ slot: rowSlot, present, mode: layoutMode, grid: modeLayout.grid })
+          renderRoot(
+            preset.id === 'custom' ? modeLayout.grid ?? defaultCustomGrid() : preset.geometry,
+            { slot: rowSlot, present, mode: layoutMode }
+          )
         ) : (
           <div className="flex-1 min-h-0 flex items-center justify-center">
             <span className="text-content-muted text-xs">

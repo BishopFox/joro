@@ -244,9 +244,12 @@ export default function Executor() {
     </button>
   )
 
-  // Connection form (middle section) — scrolls within its resizable pane.
+  // Connection form (middle section) — static, sized to its own content, which varies
+  // by provider (web shell vs Sliver vs Mythic). It is NOT a resizable pane: only the
+  // graph/command divider moves, so resizing trades space between the network graph and
+  // the command window while this form keeps its natural height.
   const connectionSection = (
-    <div className="bg-surface-card rounded border border-border p-3 h-full overflow-auto">
+    <div className="bg-surface-card rounded border border-border p-3">
         <div className="flex items-center gap-3 mb-2">
           <h2 className="text-xs font-semibold text-content-muted uppercase tracking-wide">Connection</h2>
           <div className="flex gap-1 bg-surface-input rounded-sm p-0.5">
@@ -464,25 +467,20 @@ export default function Executor() {
     </div>
   )
 
-  // Connection ↕ Command window, both drag-resizable and persisted.
-  const lowerSplit = (
-    <SplitPane
-      direction="vertical"
-      persistId="executor-lower"
-      defaultFraction={0.32}
-      min={0.12}
-      max={0.78}
-      className="flex-1 min-h-0"
-      firstClassName="pb-1.5"
-      secondClassName="pt-1.5"
-      first={connectionSection}
-      second={commandWindow}
-    />
+  // The lower area: the static Connection form above the command window. There is no
+  // divider between them — the command window simply takes whatever height the form
+  // leaves, so dragging the graph divider above grows or shrinks the command window.
+  const lowerArea = (
+    <div className="flex flex-col flex-1 min-h-0">
+      <div className="shrink-0 pb-1.5">{connectionSection}</div>
+      <div className="flex-1 min-h-0">{commandWindow}</div>
+    </div>
   )
 
-  // Three sections — Network Graph (top), Connection (middle), Command Window
-  // (bottom) — each drag-resizable. The map is a resizable pane when expanded and a
-  // thin header bar when collapsed, freeing the space below for the command window.
+  // The only resizable divider is between the Network Graph (top) and the lower area
+  // (the static Connection form above the command window). Dragging it trades space
+  // between the graph and the command window; the Connection form keeps its content
+  // height. When the map is collapsed it is a thin header bar and nothing resizes.
   return (
     <div className="flex flex-col flex-1 min-h-0 p-3">
       {mapOpen ? (
@@ -502,12 +500,12 @@ export default function Executor() {
               </div>
             </div>
           }
-          second={lowerSplit}
+          second={lowerArea}
         />
       ) : (
         <div className="flex flex-col flex-1 min-h-0">
           <div className="bg-surface-card rounded border border-border shrink-0 mb-1.5">{mapHeaderBtn}</div>
-          {lowerSplit}
+          {lowerArea}
         </div>
       )}
     </div>

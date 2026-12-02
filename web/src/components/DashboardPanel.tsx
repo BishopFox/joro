@@ -35,6 +35,13 @@ export const BAR_ASIDE_CHROME: SlotChrome = {
 
 const SlotChromeContext = createContext<SlotChrome>(ROW_CHROME)
 
+// useSlotChrome exposes the chrome a widget landed in, for the rare widget that
+// supplies its own outer element instead of DashboardPanel (e.g. a console) and so
+// must apply chrome.outer itself to look right in both a row card and the bottom bar.
+export function useSlotChrome(): SlotChrome {
+  return useContext(SlotChromeContext)
+}
+
 export function SlotChromeProvider({
   chrome,
   children,

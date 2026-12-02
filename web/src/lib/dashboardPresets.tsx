@@ -27,7 +27,16 @@ export type PresetId = 'intel' | 'classic' | 'triptych' | 'grid' | 'stack' | 'cu
 // clearRegionFractions resets a custom layout too). It is the data form of what each
 // built-in preset writes by hand as a tree of DashRegion elements.
 export type GridNode =
-  | { type: 'split'; id: string; dir: 'horizontal' | 'vertical'; first: GridNode; second: GridNode }
+  | {
+      type: 'split'
+      id: string
+      dir: 'horizontal' | 'vertical'
+      /** The first pane's share (0..1). Carries a preset's proportions into a cloned
+       *  custom layout; omitted nodes default to an even split. */
+      fraction?: number
+      first: GridNode
+      second: GridNode
+    }
   | { type: 'leaf'; slot: string }
 
 // Bounds on a stored/hand-edited custom grid. Mirrors the bounded-write discipline
@@ -90,7 +99,15 @@ export function sanitizeGrid(raw: unknown): GridNode | null {
   const walk = (r: unknown, depth: number, count: { n: number }): GridNode | null => {
     if (depth > MAX_GRID_DEPTH || count.n >= MAX_GRID_NODES) return null
     if (!r || typeof r !== 'object') return null
-    const o = r as { type?: unknown; slot?: unknown; id?: unknown; dir?: unknown; first?: unknown; second?: unknown }
+    const o = r as {
+      type?: unknown
+      slot?: unknown
+      id?: unknown
+      dir?: unknown
+      fraction?: unknown
+      first?: unknown
+      second?: unknown
+    }
     if (o.type === 'leaf') {
       if (typeof o.slot !== 'string' || !o.slot || seen.has(o.slot)) return null
       seen.add(o.slot)
@@ -102,10 +119,12 @@ export function sanitizeGrid(raw: unknown): GridNode | null {
       const second = walk(o.second, depth + 1, count)
       if (!first || !second) return null
       count.n += 1
+      const fraction = typeof o.fraction === 'number' && o.fraction > 0 && o.fraction < 1 ? o.fraction : undefined
       return {
         type: 'split',
         id: typeof o.id === 'string' && o.id ? o.id : newSplitId(),
         dir: o.dir === 'vertical' ? 'vertical' : 'horizontal',
+        ...(fraction !== undefined ? { fraction } : {}),
         first,
         second,
       }
@@ -115,26 +134,62 @@ export function sanitizeGrid(raw: unknown): GridNode | null {
   return walk(raw, 0, { n: 0 })
 }
 
-// seedCustomGrid builds a starter custom layout from a list of widget ids: a single
-// row of equal panes, one per widget (or one empty pane when there are none), so
-// switching into Custom starts from the operator's current widgets rather than blank.
-// Returns the tree and the leaf-slot -> widget map to seed ModeLayout.slots.
-export function seedCustomGrid(widgets: string[]): { grid: GridNode; slots: SlotMap } {
-  if (widgets.length === 0) {
+// cloneGeo deep-copies a preset's geometry into a fresh custom subtree: every split gets
+// a new id (so its resize fraction is independent of the preset's saved one) while keeping
+// the preset's direction and default fraction, and every leaf gets a fresh slot carrying
+// whatever widget `pick` returns for the preset slot it came from.
+function cloneGeo(node: GridNode, pick: (slotKey: string) => string): { node: GridNode; slots: SlotMap } {
+  if (node.type === 'leaf') {
     const leaf = freshLeaf()
-    return { grid: leaf, slots: { [leaf.slot]: NO_WIDGET } }
+    return { node: leaf, slots: { [leaf.slot]: pick(node.slot) } }
   }
-  const leaves = widgets.map((w) => ({ leaf: freshLeaf(), w }))
-  const slots: SlotMap = {}
-  leaves.forEach(({ leaf, w }) => {
+  const a = cloneGeo(node.first, pick)
+  const b = cloneGeo(node.second, pick)
+  return {
+    node: {
+      type: 'split',
+      id: newSplitId(),
+      dir: node.dir,
+      ...(node.fraction !== undefined ? { fraction: node.fraction } : {}),
+      first: a.node,
+      second: b.node,
+    },
+    slots: { ...a.slots, ...b.slots },
+  }
+}
+
+// seedCustomFromPreset builds a custom layout that reproduces a preset's form: its row
+// geometry cloned with the operator's current widgets, and — because the custom layout
+// has no bottom bar — the preset's bar widgets (Team Chat, Active Users) appended as a
+// bottom strip, preserving the wide-main / narrow-aside proportion. This is what
+// "Duplicate to customize" uses, so the layout keeps its shape until the operator edits it.
+export function seedCustomFromPreset(
+  preset: PresetDef,
+  currentSlots: SlotMap
+): { grid: GridNode; slots: SlotMap } {
+  const pick = (k: string) => {
+    const w = currentSlots[k]
+    return w && w !== NO_WIDGET ? w : NO_WIDGET
+  }
+  const row = cloneGeo(preset.geometry, pick)
+
+  const barWidgets = BAR_SLOTS.map((s) => currentSlots[s.key]).filter(
+    (v): v is string => !!v && v !== NO_WIDGET
+  )
+  if (barWidgets.length === 0) return { grid: row.node, slots: row.slots }
+
+  const barLeaves = barWidgets.map((w) => ({ leaf: freshLeaf(), w }))
+  const slots: SlotMap = { ...row.slots }
+  barLeaves.forEach(({ leaf, w }) => {
     slots[leaf.slot] = w
   })
-  // Right-leaning chain of horizontal splits: p0 | (p1 | (p2 | ...)).
-  let node: GridNode = leaves[leaves.length - 1].leaf
-  for (let i = leaves.length - 2; i >= 0; i--) {
-    node = { type: 'split', id: newSplitId(), dir: 'horizontal', first: leaves[i].leaf, second: node }
+  // Right-leaning horizontal chain: wide main (0.8) then the narrow aside.
+  let bar: GridNode = barLeaves[barLeaves.length - 1].leaf
+  for (let i = barLeaves.length - 2; i >= 0; i--) {
+    bar = { type: 'split', id: newSplitId(), dir: 'horizontal', fraction: 0.8, first: barLeaves[i].leaf, second: bar }
   }
-  return { grid: node, slots }
+  const grid: GridNode = { type: 'split', id: newSplitId(), dir: 'vertical', fraction: 0.72, first: row.node, second: bar }
+  return { grid, slots }
 }
 
 // The two layout modes. Declared here rather than imported from the layout store
@@ -146,7 +201,7 @@ export interface SlotDef {
   label: string
 }
 
-// RenderCtx is what a preset's renderRow receives:
+// RenderCtx is what renderRoot/renderGeometry receive:
 //  - slot(key): the widget node for a slot (or its edit frame), null when empty.
 //  - present(key): whether that slot's area is occupied, so a DashRegion collapses
 //    to its filled side when a widget is absent — preserving the pre-split behavior
@@ -159,8 +214,6 @@ export interface RenderCtx {
   slot: (key: string) => ReactNode
   present: (key: string) => boolean
   mode: DashMode
-  /** The custom preset's geometry. Only the 'custom' preset reads it. */
-  grid?: GridNode
 }
 
 export interface PresetDef {
@@ -169,8 +222,12 @@ export interface PresetDef {
   description: string
   /** Row slots, in visual order. */
   slots: SlotDef[]
-  /** Renders the preset's resizable row area from the render context. */
-  renderRow: (ctx: RenderCtx) => ReactNode
+  /** The preset's row geometry as data: a tree whose leaves name row slots and whose
+   *  splits carry stable ids (so saved region fractions survive) and default fractions.
+   *  renderRoot draws it, and seedCustomFromPreset clones it — one source of truth for
+   *  the shape, so "Duplicate to customize" reproduces the preset exactly. The 'custom'
+   *  preset's geometry is a placeholder: its real tree is the operator's ModeLayout.grid. */
+  geometry: GridNode
 }
 
 // The two bar slots exist in every preset.
@@ -243,32 +300,45 @@ export function clearRegionFractions(mode: DashMode) {
   }
 }
 
-// subtreePresent reports whether any leaf in a custom subtree resolves to a visible
-// widget (or, while editing, is simply present) — so a DashRegion collapses onto the
-// side that has content, exactly as the built-in presets do per slot.
+// subtreePresent reports whether any leaf in a subtree resolves to a visible widget (or,
+// while editing, is simply present) — so a DashRegion collapses onto the side that has
+// content. It reproduces exactly the per-side `firstOn`/`secondOn` the presets used to
+// compute by hand (the OR of a side's descendant leaves).
 function subtreePresent(node: GridNode, present: (key: string) => boolean): boolean {
   return node.type === 'leaf'
     ? present(node.slot)
     : subtreePresent(node.first, present) || subtreePresent(node.second, present)
 }
 
-// renderGridNode turns a custom grid tree into the same DashRegion/leaf structure the
-// built-in presets write by hand: a leaf is ctx.slot(key); a split is a DashRegion
-// whose sides recurse. Fractions persist per split id under the shared region prefix.
-function renderGridNode(node: GridNode, ctx: RenderCtx): ReactNode {
+// renderGeometry draws a geometry tree — a preset's fixed one or a custom layout's — as
+// DashRegion splits around leaf slots. A split's id is the DashRegion persistId (so a
+// preset keeps its saved proportions and a custom split its own), and its fraction is
+// the default the divider resets to.
+function renderGeometry(node: GridNode, ctx: RenderCtx): ReactNode {
   if (node.type === 'leaf') return ctx.slot(node.slot)
   return (
     <DashRegion
       mode={ctx.mode}
-      id={`custom-${node.id}`}
+      id={node.id}
       direction={node.dir}
-      defaultFraction={0.5}
+      defaultFraction={node.fraction ?? 0.5}
       firstOn={subtreePresent(node.first, ctx.present)}
-      first={renderGridNode(node.first, ctx)}
+      first={renderGeometry(node.first, ctx)}
       secondOn={subtreePresent(node.second, ctx.present)}
-      second={renderGridNode(node.second, ctx)}
+      second={renderGeometry(node.second, ctx)}
     />
   )
+}
+
+// renderRoot is the row area's entry point. A split fills on its own (DashRegion is
+// flex-1); a lone leaf needs a flex wrapper to fill, and collapses to nothing when empty.
+export function renderRoot(node: GridNode, ctx: RenderCtx): ReactNode {
+  if (node.type === 'leaf') {
+    return ctx.present(node.slot) ? (
+      <div className="flex flex-1 min-h-0 min-w-0">{ctx.slot(node.slot)}</div>
+    ) : null
+  }
+  return renderGeometry(node, ctx)
 }
 
 export const PRESETS: PresetDef[] = [
@@ -292,42 +362,21 @@ export const PRESETS: PresetDef[] = [
       { key: 'interactions', label: 'Interactions' },
       { key: 'kev', label: 'CISA KEV' },
     ],
-    renderRow: (ctx) => (
-      <DashRegion
-        mode={ctx.mode}
-        id="intel-main"
-        direction="horizontal"
-        defaultFraction={0.6}
-        firstOn={ctx.present('headlines') || ctx.present('findings') || ctx.present('interactions')}
-        first={
-          // Left column: the Threat Intel hero over the operator's own session.
-          <DashRegion
-            mode={ctx.mode}
-            id="intel-left"
-            direction="vertical"
-            defaultFraction={0.667}
-            firstOn={ctx.present('headlines')}
-            first={ctx.slot('headlines')}
-            secondOn={ctx.present('findings') || ctx.present('interactions')}
-            second={
-              <DashRegion
-                mode={ctx.mode}
-                id="intel-session"
-                direction="horizontal"
-                defaultFraction={0.5}
-                firstOn={ctx.present('findings')}
-                first={ctx.slot('findings')}
-                secondOn={ctx.present('interactions')}
-                second={ctx.slot('interactions')}
-              />
-            }
-          />
-        }
-        // Right column: a single full-height CISA KEV box.
-        secondOn={ctx.present('kev')}
-        second={ctx.slot('kev')}
-      />
-    ),
+    // Left column: the Threat Intel hero over the operator's own session (findings +
+    // interactions); right column: a single full-height CISA KEV box.
+    geometry: {
+      type: 'split', id: 'intel-main', dir: 'horizontal', fraction: 0.6,
+      first: {
+        type: 'split', id: 'intel-left', dir: 'vertical', fraction: 0.667,
+        first: { type: 'leaf', slot: 'headlines' },
+        second: {
+          type: 'split', id: 'intel-session', dir: 'horizontal', fraction: 0.5,
+          first: { type: 'leaf', slot: 'findings' },
+          second: { type: 'leaf', slot: 'interactions' },
+        },
+      },
+      second: { type: 'leaf', slot: 'kev' },
+    },
   },
   {
     id: 'classic',
@@ -338,29 +387,15 @@ export const PRESETS: PresetDef[] = [
       { key: 'sideTop', label: 'Side top' },
       { key: 'sideBottom', label: 'Side bottom' },
     ],
-    renderRow: (ctx) => (
-      <DashRegion
-        mode={ctx.mode}
-        id="classic-main"
-        direction="horizontal"
-        defaultFraction={0.5}
-        firstOn={ctx.present('main')}
-        first={ctx.slot('main')}
-        secondOn={ctx.present('sideTop') || ctx.present('sideBottom')}
-        second={
-          <DashRegion
-            mode={ctx.mode}
-            id="classic-side"
-            direction="vertical"
-            defaultFraction={0.5}
-            firstOn={ctx.present('sideTop')}
-            first={ctx.slot('sideTop')}
-            secondOn={ctx.present('sideBottom')}
-            second={ctx.slot('sideBottom')}
-          />
-        }
-      />
-    ),
+    geometry: {
+      type: 'split', id: 'classic-main', dir: 'horizontal', fraction: 0.5,
+      first: { type: 'leaf', slot: 'main' },
+      second: {
+        type: 'split', id: 'classic-side', dir: 'vertical', fraction: 0.5,
+        first: { type: 'leaf', slot: 'sideTop' },
+        second: { type: 'leaf', slot: 'sideBottom' },
+      },
+    },
   },
   {
     id: 'triptych',
@@ -371,29 +406,15 @@ export const PRESETS: PresetDef[] = [
       { key: 'center', label: 'Centre' },
       { key: 'right', label: 'Right' },
     ],
-    renderRow: (ctx) => (
-      <DashRegion
-        mode={ctx.mode}
-        id="triptych-1"
-        direction="horizontal"
-        defaultFraction={1 / 3}
-        firstOn={ctx.present('left')}
-        first={ctx.slot('left')}
-        secondOn={ctx.present('center') || ctx.present('right')}
-        second={
-          <DashRegion
-            mode={ctx.mode}
-            id="triptych-2"
-            direction="horizontal"
-            defaultFraction={0.5}
-            firstOn={ctx.present('center')}
-            first={ctx.slot('center')}
-            secondOn={ctx.present('right')}
-            second={ctx.slot('right')}
-          />
-        }
-      />
-    ),
+    geometry: {
+      type: 'split', id: 'triptych-1', dir: 'horizontal', fraction: 1 / 3,
+      first: { type: 'leaf', slot: 'left' },
+      second: {
+        type: 'split', id: 'triptych-2', dir: 'horizontal', fraction: 0.5,
+        first: { type: 'leaf', slot: 'center' },
+        second: { type: 'leaf', slot: 'right' },
+      },
+    },
   },
   {
     id: 'grid',
@@ -405,48 +426,26 @@ export const PRESETS: PresetDef[] = [
       { key: 'bottomLeft', label: 'Bottom left' },
       { key: 'bottomRight', label: 'Bottom right' },
     ],
-    renderRow: (ctx) => (
-      <DashRegion
-        mode={ctx.mode}
-        id="grid-rows"
-        direction="vertical"
-        defaultFraction={0.5}
-        firstOn={ctx.present('topLeft') || ctx.present('topRight')}
-        first={
-          <DashRegion
-            mode={ctx.mode}
-            id="grid-top"
-            direction="horizontal"
-            defaultFraction={0.5}
-            firstOn={ctx.present('topLeft')}
-            first={ctx.slot('topLeft')}
-            secondOn={ctx.present('topRight')}
-            second={ctx.slot('topRight')}
-          />
-        }
-        secondOn={ctx.present('bottomLeft') || ctx.present('bottomRight')}
-        second={
-          <DashRegion
-            mode={ctx.mode}
-            id="grid-bottom"
-            direction="horizontal"
-            defaultFraction={0.5}
-            firstOn={ctx.present('bottomLeft')}
-            first={ctx.slot('bottomLeft')}
-            secondOn={ctx.present('bottomRight')}
-            second={ctx.slot('bottomRight')}
-          />
-        }
-      />
-    ),
+    geometry: {
+      type: 'split', id: 'grid-rows', dir: 'vertical', fraction: 0.5,
+      first: {
+        type: 'split', id: 'grid-top', dir: 'horizontal', fraction: 0.5,
+        first: { type: 'leaf', slot: 'topLeft' },
+        second: { type: 'leaf', slot: 'topRight' },
+      },
+      second: {
+        type: 'split', id: 'grid-bottom', dir: 'horizontal', fraction: 0.5,
+        first: { type: 'leaf', slot: 'bottomLeft' },
+        second: { type: 'leaf', slot: 'bottomRight' },
+      },
+    },
   },
   {
     id: 'stack',
     label: 'Single',
     description: 'One full-width panel.',
     slots: [{ key: 'main', label: 'Main' }],
-    renderRow: (ctx) =>
-      ctx.present('main') ? <div className="flex flex-1 min-h-0 min-w-0">{ctx.slot('main')}</div> : null,
+    geometry: { type: 'leaf', slot: 'main' },
   },
   {
     // The operator-built layout. Unlike every preset above, its geometry is not fixed
@@ -457,10 +456,9 @@ export const PRESETS: PresetDef[] = [
     label: 'Custom',
     description: 'Build your own layout by splitting panes.',
     slots: [],
-    renderRow: (ctx) => {
-      const root = ctx.grid ?? defaultCustomGrid()
-      return <div className="flex flex-1 min-h-0 min-w-0">{renderGridNode(root, ctx)}</div>
-    },
+    // Placeholder only — the custom layout's real geometry is the operator's
+    // ModeLayout.grid, which Dashboard passes to renderRoot instead of this.
+    geometry: { type: 'leaf', slot: 'custom' },
   },
 ]
 

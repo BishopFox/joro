@@ -45,7 +45,7 @@ export default function DashboardLayoutSettings({
   const modeLayout = layout[editing]
   // Presence only applies to the team layout — it's the one in use when joined
   // to a team server.
-  const hiddenFromTeam = editing === 'team' && !layoutIncludes(layout, 'team', 'team-chat')
+  const hiddenFromTeam = editing === 'team' && !layoutIncludes(layout, 'team', 'team-console')
   const preset = presetOrDefault(modeLayout.preset, 'intel')
   // Availability for the layout being edited, which may not be the live one.
   const ctx: AvailabilityCtx = { mode: runMode, teamMode: editing === 'team' }
@@ -66,9 +66,9 @@ export default function DashboardLayoutSettings({
 
       {hiddenFromTeam && (
         <div className="border-l-2 border-semantic-warning pl-2.5 py-1 text-[10px] text-content-secondary leading-relaxed">
-          Without the <span className="text-semantic-warning font-semibold">Team Chat</span> widget
-          you are hidden from the team roster - presence is only announced while chat is on your
-          dashboard.
+          Without the <span className="text-semantic-warning font-semibold">Team Chat &amp; Consoles</span>{' '}
+          widget you are hidden from the team roster - presence is only announced while chat is on
+          your dashboard.
         </div>
       )}
 
@@ -158,7 +158,9 @@ export default function DashboardLayoutSettings({
 
         {/* The bottom bar is a fixed Team Chat + Consoles / Active Users strip; the only
             control is whether it shows. On the Default it is pinned on (disabled). When off,
-            the row area flexes to fill the page. */}
+            the row area flexes to fill the page. The Custom layout has no bar — Team Chat
+            and Active Users are placed as ordinary panes — so this control is hidden there. */}
+        {!isCustom && (
         <label className="flex items-center justify-between gap-3 py-1.5">
           <span className="min-w-0 truncate text-xs text-content-secondary">
             Show Chat
@@ -175,6 +177,7 @@ export default function DashboardLayoutSettings({
             className="disabled:opacity-50 disabled:cursor-not-allowed"
           />
         </label>
+        )}
       </div>
     </div>
   )

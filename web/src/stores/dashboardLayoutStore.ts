@@ -3,7 +3,6 @@ import {
   DEFAULT_LOCAL_LAYOUT,
   DEFAULT_TEAM_LAYOUT,
   V2_DEFAULT_LOCAL,
-  BAR_SLOTS,
   allSlots,
   presetOrDefault,
   rowSlotDefs,
@@ -13,7 +12,7 @@ import {
   freshLeaf,
   newSplitId,
   sanitizeGrid,
-  seedCustomGrid,
+  seedCustomFromPreset,
   defaultCustomGrid,
   type ModeLayout,
   type PresetId,
@@ -25,7 +24,7 @@ const STORAGE_KEY = 'joro-dashboard-layout'
 // The dashboard's bottom-bar height used to live under its own key.
 const LEGACY_HEIGHT_KEY = 'joro-chat-height'
 
-export const LAYOUT_VERSION = 6
+export const LAYOUT_VERSION = 7
 export const DEFAULT_BAR_HEIGHT = 256
 export const MIN_BAR_HEIGHT = 100
 export const MAX_BAR_HEIGHT = 600
@@ -57,9 +56,9 @@ function sanitizeMode(raw: unknown, mode: LayoutMode): ModeLayout {
   const preset = presetOrDefault(String(obj.preset ?? ''), fallback.preset)
   const stored = (obj.slots && typeof obj.slots === 'object' ? obj.slots : {}) as Record<string, unknown>
 
-  // The custom preset's slot set is its grid's leaves, not a fixed list. Validate the
-  // tree (bounded; a malformed blob falls back to a single empty pane), then key the
-  // slots off its leaves plus the shared bar slots. Unknown widget ids are preserved
+  // The custom preset's slot set is its grid's leaves, not a fixed list, and it has no
+  // bottom bar. Validate the tree (bounded; a malformed blob falls back to a single
+  // empty pane) and key the slots off its leaves only. Unknown widget ids are preserved
   // for the same downgrade-safety reason as the fixed presets below.
   if (preset.id === 'custom') {
     const grid = sanitizeGrid(obj.grid) ?? defaultCustomGrid()
@@ -67,10 +66,6 @@ function sanitizeMode(raw: unknown, mode: LayoutMode): ModeLayout {
     for (const key of gridLeaves(grid)) {
       const v = stored[key]
       slots[key] = typeof v === 'string' && v ? v : NO_WIDGET
-    }
-    for (const s of BAR_SLOTS) {
-      const v = stored[s.key]
-      slots[s.key] = typeof v === 'string' && v ? v : fallback.slots[s.key] ?? NO_WIDGET
     }
     return { preset: 'custom', slots, grid }
   }
@@ -188,6 +183,21 @@ function migrateV5(obj: Partial<DashboardLayout>): Partial<DashboardLayout> {
   return { ...obj, version: 6 }
 }
 
+// migrateV6 upgrades a version-6 blob to version 7: the standalone 'team-chat' widget is
+// gone — 'team-console' ("Team Chat & Consoles") is the one chat widget — so any slot still
+// holding 'team-chat' is swapped to 'team-console'. Every slot in both modes is checked (not
+// just the bar, as migrateV4 did), since by v6 chat could sit in any custom-grid leaf too.
+function migrateV6(obj: Partial<DashboardLayout>): Partial<DashboardLayout> {
+  const patch = (m: unknown): unknown => {
+    const l = m as { slots?: Record<string, unknown> } | undefined
+    if (!l?.slots) return m
+    const slots: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(l.slots)) slots[k] = v === 'team-chat' ? 'team-console' : v
+    return { ...l, slots }
+  }
+  return { ...obj, version: 7, local: patch(obj.local) as ModeLayout, team: patch(obj.team) as ModeLayout }
+}
+
 // isV2DefaultLocal reports whether a stored local layout is the pristine v2 grid default: the
 // grid preset with its four default widgets and an empty bottom bar. Bar slots are treated as
 // empty whether stored as 'none' or absent.
@@ -216,6 +226,7 @@ export function sanitize(raw: unknown): DashboardLayout {
   if (obj.version === 3) obj = migrateV3(obj)
   if (obj.version === 4) obj = migrateV4(obj)
   if (obj.version === 5) obj = migrateV5(obj)
+  if (obj.version === 6) obj = migrateV6(obj)
   if (obj.version !== LAYOUT_VERSION) return defaults()
   return {
     version: LAYOUT_VERSION,
@@ -305,13 +316,14 @@ function changePreset(current: ModeLayout, next: PresetId, mode: LayoutMode): Mo
     .map((s) => current.slots[s.key])
     .filter((v): v is string => !!v)
 
-  // Switching INTO custom seeds a grid from those widgets, so the operator starts from
-  // their current layout rather than a blank pane. Empty picks don't seed a pane.
+  // Switching INTO custom reproduces the current preset's form: its geometry cloned with
+  // the operator's current widgets, plus the bar widgets (Team Chat, Active Users) as a
+  // bottom strip, since custom has no pinned bar. So "Duplicate to customize" keeps the
+  // layout's shape until the operator edits it, rather than collapsing it into one row.
   if (next === 'custom') {
-    const seed = seedCustomGrid(carried.filter((v) => v !== NO_WIDGET))
-    const slots: SlotMap = { ...seed.slots }
-    for (const s of BAR_SLOTS) slots[s.key] = current.slots[s.key] ?? fallback[s.key] ?? NO_WIDGET
-    return { preset: 'custom', slots, grid: seed.grid }
+    const from = presetOrDefault(current.preset, defaultFor(mode).preset)
+    const seed = seedCustomFromPreset(from, current.slots)
+    return { preset: 'custom', slots: seed.slots, grid: seed.grid }
   }
 
   const to = presetOrDefault(next, defaultFor(mode).preset)

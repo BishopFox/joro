@@ -36,7 +36,7 @@ export default function ActiveUsersWidget() {
   // it we announce 'offline' and the team server hides us, so the status
   // control would otherwise show a value that isn't what teammates see.
   const layout = useDashboardLayoutStore((s) => s.layout)
-  const announcing = layoutIncludes(layout, teamMode ? 'team' : 'local', 'team-chat')
+  const announcing = layoutIncludes(layout, teamMode ? 'team' : 'local', 'team-console')
 
   const changeStatus = async (status: string) => {
     try {
