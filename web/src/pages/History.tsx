@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { b64DecodeLatin1 as b64Decode } from '../lib/bytes'
 import { useLocation, useNavigate } from 'react-router'
-import { Flag, WrapText } from 'lucide-react'
+import { Flag, ListFilter, WrapText } from 'lucide-react'
 import type { CapturedWSMessage } from '../lib/api'
 import { api, type ScriptRun } from '../lib/api'
 import { ResponseRender, usePrettyJson } from '../components/ResponseRender'
@@ -15,7 +15,7 @@ import { RequestParams } from '../components/echo/RequestParams'
 import { useAutomationStore } from '../stores/automationStore'
 import { rawToCurl } from '../lib/httpTransform'
 import { RequestDetail, RequestSummary, SortColumn, useRequestStore } from '../stores/requestStore'
-import { useCompareStore } from '../stores/compareStore'
+import { useCompareStore, type Comparable } from '../stores/compareStore'
 import { useDeadDropStore } from '../stores/deadDropStore'
 import { useWSStore } from '../stores/wsStore'
 import ContextMenu from '../components/ContextMenu'
@@ -37,6 +37,7 @@ import SplitPane from '../components/ui/SplitPane'
 import ReqRespView from '../components/ui/ReqRespView'
 import RawView from '../components/ui/RawView'
 import DataTable, { type Column } from '../components/ui/DataTable'
+import { methodBadge, statusBadge } from '../lib/httpBadges'
 import FilterBar, { type FilterChip } from '../components/ui/FilterBar'
 import Button from '../components/ui/Button'
 
@@ -55,22 +56,6 @@ const HIGHLIGHT_COLORS: { key: string; label: string; swatch: string; bg: string
 const HIGHLIGHT_BG_MAP: Record<string, string> = Object.fromEntries(
   HIGHLIGHT_COLORS.map((c) => [c.key, c.bg])
 )
-
-function methodBadge(method: string) {
-  const colors: Record<string, string> = {
-    GET: 'text-semantic-success',
-    POST: 'text-semantic-info',
-    PUT: 'text-semantic-warning',
-    DELETE: 'text-semantic-error',
-    PATCH: 'text-semantic-special',
-  }
-  return <span className={`font-bold ${colors[method] ?? 'text-content-secondary'}`}>{method}</span>
-}
-
-function statusBadge(code: number) {
-  const color = code < 300 ? 'text-semantic-success' : code < 400 ? 'text-semantic-warning' : 'text-semantic-error'
-  return <span className={color}>{code}</span>
-}
 
 function protocolBadge(proto?: string) {
   if (!proto || proto === 'HTTP/1.1') return null
@@ -416,6 +401,9 @@ function HTTPHistory() {
   const [menuRun, setMenuRun] = useState<ScriptRun | null>(null)
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; itemId: string } | null>(null)
   const [detailMenu, setDetailMenu] = useState<{ x: number; y: number } | null>(null)
+  // Multi-select: a Set of request ids, with a bulk context menu when 2+ are selected.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkMenu, setBulkMenu] = useState<{ x: number; y: number } | null>(null)
 
   const settings = useSettingsStore((s) => s.settings)
   const teamMode = !!(settings?.listenerUrl && settings?.teamToken && settings?.teamNickname)
@@ -507,7 +495,8 @@ function HTTPHistory() {
   // two context menus have different things in hand — the row menu has a
   // RequestSummary, the detail menu a RequestDetail — and having each reach for
   // its own handle is how this shipped broken the first time.
-  async function sendToChain(seq: number) {
+  async function sendSeqsToChain(seqs: number[]) {
+    if (seqs.length === 0) return
     const { active: open, activeDirty } = useChainStore.getState()
     // The append runs server-side against the saved chain and comes back whole,
     // so accepting it would silently discard unsaved inspector edits.
@@ -516,13 +505,15 @@ function HTTPHistory() {
       return
     }
     try {
-      const chain = await api.chainFromHistory([seq], open ? undefined : 'chain', open?.id)
+      const chain = await api.chainFromHistory(seqs, open ? undefined : 'chain', open?.id)
       useChainStore.getState().setActive(chain)
       navigate('/chain')
     } catch (e) {
       addToast(String((e as Error).message ?? e), 'error')
     }
   }
+  // The single-row menus add one step; the bulk menu adds the whole selection at once.
+  const sendToChain = (seq: number) => sendSeqsToChain([seq])
 
   async function flagToTeam() {
     if (!selectedDetail) return
@@ -649,6 +640,32 @@ function HTTPHistory() {
     navigate('/history', { replace: true })
   }, [deepLinkLocation.state]) // eslint-disable-line
 
+  // Keep the multi-selection in step with the loaded rows: drop ids no longer present
+  // (a filter change, or ring-buffer eviction), so every bulk action works on rows in
+  // hand. Live-streamed appends keep existing selections — their ids are still present.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev
+      const present = new Set<string>()
+      for (const i of items) if (prev.has(i.id)) present.add(i.id)
+      return present.size === prev.size ? prev : present
+    })
+  }, [items])
+
+  // Escape clears the selection — but only when nothing else owns Escape (a menu, a
+  // modal, or a focused field), so it never fights closing an overlay.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || selectedIds.size === 0) return
+      if (rowMenu || bulkMenu || detailMenu || menuRun || confirmClearAll) return
+      const tag = (e.target as HTMLElement).tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      setSelectedIds(new Set())
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selectedIds, rowMenu, bulkMenu, detailMenu, menuRun, confirmClearAll])
+
   async function selectRequest(item: RequestSummary) {
     const detail = await api.getRequest(item.id)
     setSelectedDetail(detail as RequestDetail)
@@ -671,6 +688,83 @@ function HTTPHistory() {
     setConfirmClearAll(true)
   }
 
+  // --- Bulk actions over the current multi-selection -------------------------------------
+  // selectedIds is pruned to loaded rows (above), so the selected summaries are in hand.
+  const selectedSummaries = () => sortedItems.filter((i) => selectedIds.has(i.id))
+  const clearSelection = () => {
+    setSelectedIds(new Set())
+    setBulkMenu(null)
+  }
+
+  const bulkHighlight = (color: string) => {
+    for (const id of selectedIds) setHighlight(id, color)
+  }
+  const bulkClearHighlight = () => {
+    for (const id of selectedIds) removeHighlight(id)
+  }
+  const bulkAddToChain = () => sendSeqsToChain(selectedSummaries().map((i) => i.seq))
+
+  async function bulkStageDeadDrop() {
+    const ids = selectedSummaries().map((i) => i.id)
+    let staged = 0
+    for (const id of ids) {
+      try {
+        stageDetailForDeadDrop((await api.getRequest(id)) as RequestDetail)
+        staged++
+      } catch {
+        /* skip the ones that fail; report the rest */
+      }
+    }
+    addToast(`Staged ${staged} for Dead Drop`, staged ? 'info' : 'error')
+  }
+
+  async function bulkFlag() {
+    const ids = selectedSummaries().map((i) => i.id)
+    let flagged = 0
+    for (const id of ids) {
+      try {
+        const d = (await api.getRequest(id)) as RequestDetail
+        await api.flagRequest({ host: d.host, method: d.method, url: d.url, status: d.statusCode, reqRaw: d.reqRaw, respRaw: d.respRaw })
+        flagged++
+      } catch {
+        /* skip failures */
+      }
+    }
+    addToast(`Flagged ${flagged} to team`, flagged ? 'info' : 'error')
+  }
+
+  const bulkCopyUrls = () => copyText(selectedSummaries().map((i) => i.url).join('\n'))
+
+  async function bulkCopyCurl() {
+    const ids = selectedSummaries().map((i) => i.id)
+    const curls: string[] = []
+    for (const id of ids) {
+      try {
+        const d = (await api.getRequest(id)) as RequestDetail
+        curls.push(rawToCurl(b64Decode(d.reqRaw), d.url))
+      } catch {
+        /* skip failures */
+      }
+    }
+    if (curls.length) copyText(curls.join('\n\n'))
+  }
+
+  // Compare is a 2-way byte diff, so this is offered only at exactly two selected: it
+  // replaces the compare tray with the pair and opens the diff directly.
+  function bulkCompare() {
+    const picked = selectedSummaries()
+    if (picked.length !== 2) return
+    const toComparable = (s: RequestSummary): Comparable => ({
+      id: s.id,
+      label: `#${s.seq} ${s.method} ${s.url}`,
+      resolve: async () => {
+        const d = (await api.getRequest(s.id)) as RequestDetail
+        return { request: b64Decode(d.reqRaw), response: b64Decode(d.respRaw ?? '') }
+      },
+    })
+    useCompareStore.getState().showPair(toComparable(picked[0]), toComparable(picked[1]))
+  }
+
   // The right-clicked row's capture sequence. Taken from the summary the table
   // already holds rather than from the loaded detail, because the row menu can
   // open on a row that is not the selected one.
@@ -690,10 +784,27 @@ function HTTPHistory() {
     { key: 'ms', header: 'ms', width: 'w-16', align: 'right', cellClassName: 'text-content-muted', cell: (i) => i.durationMs },
   ]
 
-  // Active advanced filters surface as always-visible chips, so collapsing the disclosure
-  // never hides that a filter is narrowing the view. Clearing a chip disables that filter
-  // while leaving its typed value (and localStorage) in place to re-enable.
+  // Every active filter surfaces as a chip in the always-visible bar, so the control panel
+  // (opened by "Add filter") can stay closed without hiding that a filter is narrowing the
+  // view. The common filters come first; clearing a chip disables that filter, leaving the
+  // persisted ones' typed value (and localStorage) in place to re-enable.
   const advChips: FilterChip[] = []
+  if (filter.host)
+    advChips.push({ key: 'host', label: `Host: ${filter.host}`, onClear: () => setFilter({ host: '' }) })
+  if (filter.methods.length > 0)
+    advChips.push({
+      key: 'method',
+      label: `Method: ${filter.methods.join(', ')}`,
+      onClear: () => setFilter({ methods: [] }),
+    })
+  if (filter.statusClasses.length > 0 || filter.statusCodes)
+    advChips.push({
+      key: 'status',
+      label: `Status: ${[...filter.statusClasses, filter.statusCodes].filter(Boolean).join(', ')}`,
+      onClear: () => setFilter({ statusClasses: [], statusCodes: '' }),
+    })
+  if (filter.scopeOnly)
+    advChips.push({ key: 'scope', label: 'In scope', onClear: () => setFilter({ scopeOnly: false }) })
   if (filter.contentTypes.length > 0)
     advChips.push({
       key: 'ctype',
@@ -706,8 +817,6 @@ function HTTPHistory() {
       label: `${filter.extMode === 'exclude' ? 'Exclude' : 'Include'} ext`,
       onClear: () => { setFilter({ extMode: '' }); localStorage.setItem('joro-history-extMode', '') },
     })
-  if (filter.scopeOnly)
-    advChips.push({ key: 'scope', label: 'In scope', onClear: () => setFilter({ scopeOnly: false }) })
   if (filter.contentMode)
     advChips.push({
       key: 'content',
@@ -726,11 +835,24 @@ function HTTPHistory() {
         first={
           <>
             <FilterBar
-              defaultOpen={advCount > 0}
+              advancedLabel="Add filter"
+              advancedIcon={<ListFilter size={12} />}
               advancedActiveCount={advCount}
               chips={advChips}
               info={
                 <>
+                  {selectedIds.size > 1 && (
+                    <span className="flex items-center gap-1.5 text-accent-secondary font-medium">
+                      {selectedIds.size} selected
+                      <button
+                        onClick={clearSelection}
+                        className="text-content-muted hover:text-content-primary underline-offset-2 hover:underline"
+                      >
+                        Clear
+                      </button>
+                      <span className="w-px h-3.5 bg-border mx-0.5" />
+                    </span>
+                  )}
                   <span>Showing {items.length} of {total}</span>
                   <label className="flex items-center gap-1.5 ml-auto">
                     <span>Limit</span>
@@ -753,43 +875,44 @@ function HTTPHistory() {
                 </>
               }
               primary={
-                <>
-            <label className="flex items-center gap-1.5">
-              <span className="text-xs text-content-muted">Host</span>
-              <Tooltip content="Filter by hostname (substring match)">
-                <input
-                  className="bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border w-24 lg:w-32"
-                  value={filter.host}
-                  onChange={(e) => setFilter({ host: e.target.value })}
-                />
-              </Tooltip>
-            </label>
-            <MultiSelectDropdown
-              label="Method"
-              options={HTTP_METHOD_OPTIONS}
-              selected={filter.methods}
-              onChange={(methods) => setFilter({ methods })}
-              tooltip="Filter by HTTP method - select any number"
-            />
-            <StatusFilter
-              classes={filter.statusClasses}
-              codes={filter.statusCodes}
-              onChange={setFilter}
-            />
-            <label className="flex items-center gap-1.5 flex-1 min-w-0">
-              <span className="text-xs text-content-muted">URL</span>
-              <Tooltip content="Search within request URLs">
-                <input
-                  className="bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border flex-1 min-w-24"
-                  value={filter.search}
-                  onChange={(e) => setFilter({ search: e.target.value })}
-                />
-              </Tooltip>
-            </label>
-                </>
+                <label className="flex items-center gap-1.5 flex-1 min-w-0">
+                  <span className="text-xs text-content-muted">Search</span>
+                  <Tooltip content="Search within request URLs">
+                    <input
+                      placeholder="Filter requests by URL…"
+                      className="bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border flex-1 min-w-24"
+                      value={filter.search}
+                      onChange={(e) => setFilter({ search: e.target.value })}
+                    />
+                  </Tooltip>
+                </label>
               }
               advanced={
                 <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 lg:gap-3">
+                    <label className="flex items-center gap-1.5">
+                      <span className="text-xs text-content-muted">Host</span>
+                      <Tooltip content="Filter by hostname (substring match)">
+                        <input
+                          className="bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border w-32 lg:w-40"
+                          value={filter.host}
+                          onChange={(e) => setFilter({ host: e.target.value })}
+                        />
+                      </Tooltip>
+                    </label>
+                    <MultiSelectDropdown
+                      label="Method"
+                      options={HTTP_METHOD_OPTIONS}
+                      selected={filter.methods}
+                      onChange={(methods) => setFilter({ methods })}
+                      tooltip="Filter by HTTP method - select any number"
+                    />
+                    <StatusFilter
+                      classes={filter.statusClasses}
+                      codes={filter.statusCodes}
+                      onChange={setFilter}
+                    />
+                  </div>
                   <div className="flex flex-wrap items-center gap-2 lg:gap-3">
             <Tooltip content="Show only responses matching selected content types"><span className="text-xs text-content-muted shrink-0">Response Type</span></Tooltip>
             <div className="flex flex-wrap items-center gap-2">
@@ -934,13 +1057,30 @@ function HTTPHistory() {
               rowKey={(i) => i.id}
               selectedKey={selectedDetail?.id ?? null}
               onRowClick={selectRequest}
+              selectable
+              selectedKeys={selectedIds}
+              onSelectionChange={setSelectedIds}
               onRowContextMenu={(e, item) => {
                 e.preventDefault()
                 setDetailMenu(null)
-                setRowMenu({ x: e.clientX, y: e.clientY, itemId: item.id })
+                // Right-clicking inside a multi-selection acts on the whole set; otherwise
+                // the single-row menu acts on the clicked row and leaves the selection alone.
+                if (selectedIds.size > 1 && selectedIds.has(item.id)) {
+                  setRowMenu(null)
+                  setBulkMenu({ x: e.clientX, y: e.clientY })
+                } else {
+                  setBulkMenu(null)
+                  setRowMenu({ x: e.clientX, y: e.clientY, itemId: item.id })
+                }
               }}
-              rowClassName={(i) => (selectedDetail?.id === i.id && !highlights[i.id] ? 'bg-surface-hover' : '')}
-              rowStyle={(i) => (highlights[i.id] ? { backgroundColor: HIGHLIGHT_BG_MAP[highlights[i.id]] } : undefined)}
+              // Backgrounds that must win over the zebra stripe are set inline: an explicit
+              // highlight tint first, else the accent (burgundy) wash on the detail-selected row.
+              rowStyle={(i) => {
+                if (highlights[i.id]) return { backgroundColor: HIGHLIGHT_BG_MAP[highlights[i.id]] }
+                if (selectedDetail?.id === i.id)
+                  return { backgroundColor: 'color-mix(in srgb, var(--color-accent) 22%, transparent)' }
+                return undefined
+              }}
               sortColumn={sortColumn}
               sortDir={sortDir}
               onToggleSort={(key) => toggleSort(key as SortColumn)}
@@ -1117,6 +1257,36 @@ function HTTPHistory() {
         />
       )}
 
+      {/* Bulk context menu — actions over the whole multi-selection */}
+      {bulkMenu && (
+        <ContextMenu
+          x={bulkMenu.x}
+          y={bulkMenu.y}
+          onClose={() => setBulkMenu(null)}
+          items={[
+            {
+              label: `Highlight ${selectedIds.size} requests`,
+              children: HIGHLIGHT_COLORS.map((c) => ({
+                label: c.label,
+                onClick: () => bulkHighlight(c.key),
+              })),
+            },
+            ...([...selectedIds].some((id) => highlights[id])
+              ? [{ label: 'Clear highlight', onClick: bulkClearHighlight }]
+              : []),
+            { label: `Add ${selectedIds.size} to Chain`, onClick: bulkAddToChain },
+            { label: `Stage ${selectedIds.size} for Dead Drop`, onClick: () => void bulkStageDeadDrop() },
+            ...(teamMode
+              ? [{ label: `Flag ${selectedIds.size} to team`, icon: <Flag size={13} />, onClick: () => void bulkFlag() }]
+              : []),
+            ...(selectedIds.size === 2 ? [{ label: 'Compare selected', onClick: bulkCompare }] : []),
+            { label: `Copy ${selectedIds.size} URLs`, onClick: bulkCopyUrls },
+            { label: `Copy ${selectedIds.size} as curl`, onClick: () => void bulkCopyCurl() },
+            { label: 'Clear selection', onClick: clearSelection },
+          ]}
+        />
+      )}
+
       {/* Detail panel context menu — actions */}
       {detailMenu && selectedDetail && (
         <ContextMenu
@@ -1164,6 +1334,7 @@ function HTTPHistory() {
             setConfirmClearAll(false)
             await api.clearRequests()
             clear()
+            setSelectedIds(new Set())
           }}
           onClose={() => setConfirmClearAll(false)}
         />

@@ -4,7 +4,6 @@ import {
   useId,
   useMemo,
   useState,
-  type ReactNode,
 } from 'react'
 import { useNavigate } from 'react-router'
 import { useTabParam } from '../lib/useTabParam'
@@ -39,6 +38,7 @@ import { copyText } from '../lib/clipboard'
 import SplitPane from '../components/ui/SplitPane'
 import RawView from '../components/ui/RawView'
 import DataTable, { type Column } from '../components/ui/DataTable'
+import { methodBadge } from '../lib/httpBadges'
 import ContextMenu, { type MenuItem } from '../components/ContextMenu'
 import ConfirmModal from '../components/ConfirmModal'
 import DetectRuleModal from '../components/DetectRuleModal'
@@ -80,18 +80,6 @@ function byteOffsetToPos(raw: string, byteOff: number): number {
   return byteOff - crlf
 }
 
-function methodBadge(method: string): ReactNode {
-  const colors: Record<string, string> = {
-    GET: 'text-semantic-info',
-    POST: 'text-semantic-success',
-    PUT: 'text-semantic-warning',
-    DELETE: 'text-semantic-error',
-    PATCH: 'text-semantic-special',
-  }
-  return (
-    <span className={`font-bold ${colors[method] ?? 'text-content-secondary'}`}>{method}</span>
-  )
-}
 
 // shortPath renders just the path and query of a URL, keeping the table readable.
 function shortPath(url: string): string {
@@ -299,22 +287,17 @@ function FindingsView() {
   const [detailMenu, setDetailMenu] = useState<{ x: number; y: number } | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [detailRaw, setDetailRaw] = useState<RequestDetail | null>(null)
-  // 'response' | 'request' | 'rendered' | a lens automation id.
-  const [detailTab, setDetailTab] = useState('response')
-  // Both halves: a lens tab renders whichever part it declares, so the panel's own
-  // request/response toggle does not have to agree with it.
+  // The request and response panes are shown side by side, each owning its own view: the
+  // request pane is Raw or a request lens; the response pane is Raw, Rendered, or a response
+  // lens. A finding's evidence is then highlighted in whichever pane holds it with no toggle.
+  // ('raw' is the sentinel; any other value is a lens id, falling back to Raw if it no longer
+  // resolves for the current finding.)
   const reqLenses = useLenses('request')
   const respLenses = useLenses('response')
-  const detailLenses = useMemo(
-    () => [...respLenses, ...reqLenses.filter((l) => !respLenses.some((r) => r.id === l.id))],
-    [respLenses, reqLenses]
-  )
-  const activeDetailTab = detailLenses.some((l) => l.id === detailTab)
-    ? detailTab
-    : (['response', 'request', 'rendered'] as string[]).includes(detailTab)
-      ? detailTab
-      : 'response'
-  const activeLens = detailLenses.find((l) => l.id === activeDetailTab) ?? null
+  const [reqTab, setReqTab] = useState('raw')
+  const [respTab, setRespTab] = useState('raw')
+  const activeReqLens = reqLenses.find((l) => l.id === reqTab) ?? null
+  const activeRespLens = respLenses.find((l) => l.id === respTab) ?? null
   const [wrap, setWrap] = useState(true)
   // Reveal is per-finding and per-visit; it resets whenever the selection
   // changes.
@@ -560,32 +543,30 @@ function FindingsView() {
   const canReveal = Boolean(selected?.rawEvidence && selected.rawEvidence !== selected.evidence)
   const shownEvidence = revealed && selected?.rawEvidence ? selected.rawEvidence : selected?.evidence
 
-  const rawForPane = (() => {
-    if (!detailRaw) return ''
-    if (detailTab === 'request') return b64Decode(detailRaw.reqRaw)
-    return b64Decode(detailRaw.respRaw)
-  })()
+  const reqDecoded = detailRaw ? b64Decode(detailRaw.reqRaw) : ''
+  const respDecoded = detailRaw ? b64Decode(detailRaw.respRaw) : ''
 
-  // Only apply the offset highlight when the pane matches the part the offset
-  // indexes into. The offset is an absolute byte offset into the raw document
-  // (the backend translates body-relative positions before storing them), and -1
-  // means no faithful mapping exists: a decompressed body, or a URL match.
-  const highlightExtensions = useMemo(() => {
-    if (!selected) return []
-    const partMatches =
-      (detailTab === 'response' && (selected.evidencePart ?? 'response') === 'response') ||
-      (detailTab === 'request' && selected.evidencePart === 'request')
-    const offset = partMatches ? selected.evidenceOffset : -1
-    // The stored length, not evidence.length: a redaction mask is a different
-    // size from the value it hides.
-    const length = selected.evidenceLength
-    // The text-search fallback needs the real value; the mask would never match.
+  // Evidence highlight, computed per pane so each raw view highlights independently. The
+  // offset is an absolute byte offset into the raw document (the backend translates
+  // body-relative positions before storing them); it is applied only to the pane that holds
+  // the evidence part, and -1 (a decompressed body, or a URL match) falls back to a text
+  // search for the real value — never the redaction mask, which is a different size from the
+  // value it hides. An analyzer's evidence is a description, not a slice of the document, so
+  // its offset is not checked against the bytes (verify = target !== 'message').
+  const reqHighlight = useMemo(() => {
+    if (!selected || !detailRaw) return []
+    const offset = selected.evidencePart === 'request' ? selected.evidenceOffset : -1
     const needle = selected.rawEvidence || selected.evidence
-    // An analyzer's evidence is a description, not a slice of the document, so
-    // the offset cannot be checked against it.
     const verify = selected.target !== 'message'
-    return [evidenceHighlightPlugin(rawForPane, needle, offset, length, verify)]
-  }, [selected, detailTab, rawForPane])
+    return [evidenceHighlightPlugin(reqDecoded, needle, offset, selected.evidenceLength, verify)]
+  }, [selected, reqDecoded, detailRaw])
+  const respHighlight = useMemo(() => {
+    if (!selected || !detailRaw) return []
+    const offset = (selected.evidencePart ?? 'response') === 'response' ? selected.evidenceOffset : -1
+    const needle = selected.rawEvidence || selected.evidence
+    const verify = selected.target !== 'message'
+    return [evidenceHighlightPlugin(respDecoded, needle, offset, selected.evidenceLength, verify)]
+  }, [selected, respDecoded, detailRaw])
 
   // Findings table columns for the shared DataTable. Keys match FindingSortColumn so a header
   // click round-trips through setSort; cells keep the original badges, the false-positive
@@ -1019,34 +1000,6 @@ function FindingsView() {
                     setDetailMenu({ x: e.clientX, y: e.clientY })
                   }}
                 >
-              <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border bg-surface-card shrink-0">
-                <div className="flex items-center gap-0.5">
-                  {(['response', 'request', 'rendered'] as const).map((k) => (
-                    <TabButton key={k} active={activeDetailTab === k} onClick={() => setDetailTab(k)}>
-                      {k.charAt(0).toUpperCase() + k.slice(1)}
-                    </TabButton>
-                  ))}
-                  {detailLenses.map((l) => (
-                    <TabButton key={l.id} active={activeDetailTab === l.id} onClick={() => setDetailTab(l.id)}>
-                      {l.lens!.label}
-                    </TabButton>
-                  ))}
-                </div>
-                <div className="flex items-center gap-1 ml-auto">
-                  <Tooltip content="Line wrapping">
-                    <button
-                      onClick={() => setWrap((w) => !w)}
-                      className={`w-6 h-5 flex items-center justify-center rounded-sm leading-none ${
-                        wrap
-                          ? 'bg-accent text-content-primary'
-                          : 'bg-surface-input text-content-secondary hover:bg-surface-hover'
-                      }`}
-                    >
-                      <WrapText size={12} />
-                    </button>
-                  </Tooltip>
-                </div>
-              </div>
               {!detailRaw ? (
                 <div className="flex-1 flex items-center justify-center text-content-muted text-sm px-4 text-center">
                   <span className="flex items-center gap-2">
@@ -1054,27 +1007,102 @@ function FindingsView() {
                     Request no longer in history - the finding and its evidence are kept.
                   </span>
                 </div>
-              ) : activeDetailTab === 'rendered' ? (
-                <div className="flex-1 relative min-h-0">
-                  <div className="absolute inset-0 overflow-auto">
-                    <ResponseRender raw={b64Decode(detailRaw.respRaw)} prettyJson={prettyJson} />
-                  </div>
-                </div>
-              ) : activeLens ? (
-                <div className="flex-1 relative min-h-0">
-                  <LensOutput
-                    scriptId={activeLens.id}
-                    part={activeLens.lens!.part === 'request' ? 'request' : 'response'}
-                    raw={b64Decode(
-                      activeLens.lens!.part === 'request' ? detailRaw.reqRaw : detailRaw.respRaw
-                    )}
-                    meta={{ host: selected.host, url: selected.url, method: selected.method }}
-                  />
-                </div>
               ) : (
-                <div className="flex-1 relative min-h-0">
-                  <RawView value={rawForPane} readOnly wrap={wrap} extensions={highlightExtensions} />
-                </div>
+                <SplitPane
+                  direction="horizontal"
+                  className="flex-1"
+                  persistId="detect-reqresp"
+                  defaultFraction={0.5}
+                  firstClassName="border-r border-border"
+                  first={
+                    <>
+                      <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border bg-surface-card shrink-0">
+                        <span className="text-[11px] font-semibold text-content-secondary">Request</span>
+                        <div className="flex items-center gap-0.5 ml-1">
+                          <TabButton active={!activeReqLens} onClick={() => setReqTab('raw')}>
+                            Raw
+                          </TabButton>
+                          {reqLenses.map((l) => (
+                            <TabButton key={l.id} active={reqTab === l.id} onClick={() => setReqTab(l.id)}>
+                              {l.lens!.label}
+                            </TabButton>
+                          ))}
+                        </div>
+                      </div>
+                      {activeReqLens ? (
+                        <div className="flex-1 relative min-h-0">
+                          <LensOutput
+                            scriptId={activeReqLens.id}
+                            part="request"
+                            raw={reqDecoded}
+                            meta={{ host: selected.host, url: selected.url, method: selected.method }}
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex-1 relative min-h-0">
+                          <RawView value={reqDecoded} readOnly wrap={wrap} extensions={reqHighlight} />
+                        </div>
+                      )}
+                    </>
+                  }
+                  second={
+                    <>
+                      <div className="flex items-center gap-1 px-2 py-1.5 border-b border-border bg-surface-card shrink-0">
+                        <span className="text-[11px] font-semibold text-content-secondary">Response</span>
+                        <div className="flex items-center gap-0.5 ml-1">
+                          <TabButton
+                            active={respTab !== 'rendered' && !activeRespLens}
+                            onClick={() => setRespTab('raw')}
+                          >
+                            Raw
+                          </TabButton>
+                          <TabButton active={respTab === 'rendered'} onClick={() => setRespTab('rendered')}>
+                            Rendered
+                          </TabButton>
+                          {respLenses.map((l) => (
+                            <TabButton key={l.id} active={respTab === l.id} onClick={() => setRespTab(l.id)}>
+                              {l.lens!.label}
+                            </TabButton>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-1 ml-auto">
+                          <Tooltip content="Line wrapping">
+                            <button
+                              onClick={() => setWrap((w) => !w)}
+                              className={`w-6 h-5 flex items-center justify-center rounded-sm leading-none ${
+                                wrap
+                                  ? 'bg-accent text-content-primary'
+                                  : 'bg-surface-input text-content-secondary hover:bg-surface-hover'
+                              }`}
+                            >
+                              <WrapText size={12} />
+                            </button>
+                          </Tooltip>
+                        </div>
+                      </div>
+                      {respTab === 'rendered' ? (
+                        <div className="flex-1 relative min-h-0">
+                          <div className="absolute inset-0 overflow-auto">
+                            <ResponseRender raw={respDecoded} prettyJson={prettyJson} />
+                          </div>
+                        </div>
+                      ) : activeRespLens ? (
+                        <div className="flex-1 relative min-h-0">
+                          <LensOutput
+                            scriptId={activeRespLens.id}
+                            part="response"
+                            raw={respDecoded}
+                            meta={{ host: selected.host, url: selected.url, method: selected.method }}
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex-1 relative min-h-0">
+                          <RawView value={respDecoded} readOnly wrap={wrap} extensions={respHighlight} />
+                        </div>
+                      )}
+                    </>
+                  }
+                />
               )}
                 </div>
               }

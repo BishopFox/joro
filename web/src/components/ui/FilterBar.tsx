@@ -22,6 +22,8 @@ export interface FilterBarProps {
   /** Advanced controls revealed by the disclosure. */
   advanced?: ReactNode
   advancedLabel?: string
+  /** Icon for the disclosure toggle; defaults to the sliders glyph. */
+  advancedIcon?: ReactNode
   /** Count of active advanced filters, shown on the disclosure toggle. */
   advancedActiveCount?: number
   /** A trailing info row (result count, limit, clear) kept visually distinct. */
@@ -34,6 +36,7 @@ export default function FilterBar({
   chips = [],
   advanced,
   advancedLabel = 'Advanced',
+  advancedIcon,
   advancedActiveCount = 0,
   info,
   defaultOpen = false,
@@ -55,7 +58,7 @@ export default function FilterBar({
                 : 'text-content-secondary hover:text-content-primary border-transparent hover:bg-surface-input'
             }`}
           >
-            <SlidersHorizontal size={12} />
+            {advancedIcon ?? <SlidersHorizontal size={12} />}
             {advancedLabel}
             {advancedActiveCount > 0 && (
               <span className="inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-sm bg-accent text-content-primary text-[10px] font-semibold">
@@ -84,6 +87,14 @@ export default function FilterBar({
               </button>
             </span>
           ))}
+          {chips.length > 1 && (
+            <button
+              onClick={() => chips.forEach((c) => c.onClear())}
+              className="text-[11px] text-accent-secondary hover:underline underline-offset-2 px-1"
+            >
+              Clear all
+            </button>
+          )}
         </div>
       )}
 

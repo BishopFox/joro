@@ -18,16 +18,24 @@ const MAX_PINS = 2
 
 interface CompareState {
   pins: Comparable[]
+  /** Whether the diff modal is open. Lifted out of CompareBar so a caller (History's
+   *  bulk "Compare the 2 selected") can open the diff directly, not only the tray button. */
+  open: boolean
   /** Pin or un-pin by id. A third pin drops the oldest, so the tray always holds
    *  the two most recent — the pair Compare will diff. */
   toggle: (c: Comparable) => void
   remove: (id: string) => void
   clear: () => void
   has: (id: string) => boolean
+  setOpen: (open: boolean) => void
+  /** Replace the tray with exactly these two and open the diff — the one-step path for
+   *  "compare these two" from a multi-selection. The 2-only limit lives here. */
+  showPair: (a: Comparable, b: Comparable) => void
 }
 
 export const useCompareStore = create<CompareState>((set, get) => ({
   pins: [],
+  open: false,
   toggle: (c) => {
     const pins = get().pins
     if (pins.some((p) => p.id === c.id)) {
@@ -38,6 +46,8 @@ export const useCompareStore = create<CompareState>((set, get) => ({
     set({ pins: next.length > MAX_PINS ? next.slice(next.length - MAX_PINS) : next })
   },
   remove: (id) => set({ pins: get().pins.filter((p) => p.id !== id) }),
-  clear: () => set({ pins: [] }),
+  clear: () => set({ pins: [], open: false }),
   has: (id) => get().pins.some((p) => p.id === id),
+  setOpen: (open) => set({ open }),
+  showPair: (a, b) => set({ pins: [a, b], open: true }),
 }))

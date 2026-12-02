@@ -14,6 +14,13 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 // visible window, while small tables keep the plain full-DOM path unchanged. Rows stay inside a
 // real <table> — two spacer rows hold the scroll height above and below the window — so sticky
 // headers, column widths and selection styling are identical either way.
+//
+// Multi-select is opt-in with `selectable` + `selectedKeys` + `onSelectionChange` (a controlled
+// Set of row keys). It adds a leading checkbox column (header = select/clear all current rows)
+// and interprets modifier clicks on the row body — Shift extends a range from the anchor over
+// the current row order, Cmd/Ctrl toggles one — while a plain body click still single-selects.
+// A body click always also fires `onRowClick` (the detail follows the clicked row); the checkbox
+// is the select-without-viewing path. Consumers that pass none of these props are unaffected.
 export interface Column<T> {
   key: string
   header: ReactNode
@@ -49,6 +56,12 @@ export interface DataTableProps<T> {
   virtual?: boolean
   /** Estimated row height in px for the virtualizer; must match the row's real height. */
   estimatedRowHeight?: number
+  /** Enables multi-select: a leading checkbox column plus Shift/Cmd/Ctrl range+toggle. */
+  selectable?: boolean
+  /** The multi-selection, by row key (controlled). */
+  selectedKeys?: Set<string>
+  /** Called when the multi-selection changes; `anchor` is the row the change pivoted on. */
+  onSelectionChange?: (next: Set<string>, anchor?: T) => void
 }
 
 export default function DataTable<T>({
@@ -69,9 +82,15 @@ export default function DataTable<T>({
   className = '',
   virtual = false,
   estimatedRowHeight = 29,
+  selectable = false,
+  selectedKeys,
+  onSelectionChange,
 }: DataTableProps<T>) {
   const selectedRowRef = useRef<HTMLTableRowElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  // The pivot for Shift-range selection: the last row plain- or toggle-clicked.
+  const anchorRef = useRef<string | null>(null)
+  const headerCbRef = useRef<HTMLInputElement>(null)
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -84,6 +103,67 @@ export default function DataTable<T>({
   })
 
   const selectedIndex = selectedKey ? rows.findIndex((r) => rowKey(r) === selectedKey) : -1
+
+  // Multi-select bookkeeping. Counting over the current rows gives the header checkbox its
+  // all/some/none state; it reflects only rows currently present (post-filter/sort).
+  const multiOn = selectable && !!onSelectionChange
+  const selectedVisible = multiOn && selectedKeys
+    ? rows.reduce((n, r) => n + (selectedKeys.has(rowKey(r)) ? 1 : 0), 0)
+    : 0
+  const allSelected = multiOn && rows.length > 0 && selectedVisible === rows.length
+  const someSelected = multiOn && selectedVisible > 0 && !allSelected
+  const colCount = columns.length + (selectable ? 1 : 0)
+
+  // Native checkboxes carry `indeterminate` only as a DOM property, not an attribute.
+  useEffect(() => {
+    if (headerCbRef.current) headerCbRef.current.indeterminate = someSelected
+  }, [someSelected])
+
+  // The row keys between (and including) the anchor and the target, in the current order —
+  // the Shift-range set. Falls back to just the target if either key is no longer present.
+  const rangeFrom = (anchorKey: string, targetKey: string): Set<string> => {
+    const keys = rows.map(rowKey)
+    const i = keys.indexOf(anchorKey)
+    const j = keys.indexOf(targetKey)
+    if (i === -1 || j === -1) return new Set([targetKey])
+    const [lo, hi] = i <= j ? [i, j] : [j, i]
+    return new Set(keys.slice(lo, hi + 1))
+  }
+
+  const toggleOne = (row: T) => {
+    if (!onSelectionChange) return
+    const key = rowKey(row)
+    const next = new Set(selectedKeys)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    anchorRef.current = key
+    onSelectionChange(next, row)
+  }
+
+  const toggleAll = () => {
+    if (!onSelectionChange) return
+    onSelectionChange(allSelected ? new Set() : new Set(rows.map(rowKey)))
+  }
+
+  // A click on the row body. With multi-select on, modifier keys drive the selection:
+  // Shift extends a range from the anchor, Cmd/Ctrl toggles one. A plain click only views
+  // and moves the anchor — it leaves the checkboxes alone, so ordinary browsing never
+  // accumulates or wipes a selection (the checkbox column and modifiers own selection).
+  // Either way the click fires onRowClick, so the detail pane follows the clicked row.
+  const handleRowClick = (e: React.MouseEvent, row: T) => {
+    if (multiOn) {
+      const key = rowKey(row)
+      if (e.shiftKey) {
+        e.preventDefault()
+        onSelectionChange!(rangeFrom(anchorRef.current ?? key, key), row)
+      } else if (e.metaKey || e.ctrlKey) {
+        toggleOne(row)
+      } else {
+        anchorRef.current = key
+      }
+    }
+    onRowClick?.(row)
+  }
 
   // Keep the selected row visible as selection moves (click or keyboard). The
   // virtual path can't rely on a DOM ref — the row may not be mounted — so it asks
@@ -98,7 +178,9 @@ export default function DataTable<T>({
   }, [selectedKey])
 
   // Arrow-key navigation. Mirrors History's original: don't hijack while a field is focused,
-  // step the selection one row and fire onRowClick so the caller loads the detail.
+  // step the selection one row and fire onRowClick so the caller loads the detail. Like a
+  // plain click, it only views and moves the Shift anchor — it does not change the checkbox
+  // selection.
   useEffect(() => {
     if (!keyboardNav || !onRowClick) return
     function handleKeyDown(e: KeyboardEvent) {
@@ -111,7 +193,11 @@ export default function DataTable<T>({
       let next: number
       if (e.key === 'ArrowDown') next = current < rows.length - 1 ? current + 1 : current
       else next = current > 0 ? current - 1 : 0
-      if (next !== current && rows[next]) onRowClick!(rows[next])
+      if (next !== current && rows[next]) {
+        const row = rows[next]
+        anchorRef.current = rowKey(row)
+        onRowClick!(row)
+      }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
@@ -124,25 +210,47 @@ export default function DataTable<T>({
         : <ChevronDown size={11} className="inline ml-0.5 align-[-1px]" />
       : null
 
-  const renderRow = (row: T, virtualIndex?: number) => {
+  // `index` is the row's absolute position in `rows` (not the position within the virtual
+  // window), so the zebra stripe stays stable as the window scrolls and the spacer rows
+  // never shift its parity.
+  const renderRow = (row: T, index: number) => {
     const key = rowKey(row)
     const selected = key === selectedKey
+    const multiSelected = multiOn && selectedKeys?.has(key)
     // On the virtual path, measureElement reports each row's real height back to the
     // virtualizer, so a wrapped or taller row never drifts the scroll position. On
     // the plain path the selected row carries the ref used to scroll it into view.
-    const ref = virtualIndex !== undefined ? virtualizer.measureElement : selected ? selectedRowRef : undefined
+    const ref = virtual ? virtualizer.measureElement : selected ? selectedRowRef : undefined
+    const clickable = onRowClick || multiOn
     return (
       <tr
         key={key}
         ref={ref}
-        data-index={virtualIndex}
+        data-index={virtual ? index : undefined}
         className={`border-b border-border-subtle hover:bg-surface-hover ${
-          onRowClick ? 'cursor-pointer' : ''
-        } ${rowClassName ? rowClassName(row) : ''}`}
+          clickable ? 'cursor-pointer' : ''
+        } ${index % 2 === 1 ? 'joro-row-alt' : ''} ${multiSelected ? 'joro-row-selected' : ''} ${rowClassName ? rowClassName(row) : ''}`}
         style={rowStyle ? rowStyle(row) : undefined}
-        onClick={onRowClick ? () => onRowClick(row) : undefined}
+        // Shift+mousedown would otherwise extend the browser's text selection across the rows
+        // (the click handler runs too late to stop it). Suppressing the default here kills the
+        // stray highlight; the checkbox still toggles, since that fires on click, not mousedown.
+        onMouseDown={multiOn ? (e) => { if (e.shiftKey) e.preventDefault() } : undefined}
+        onClick={clickable ? (e) => handleRowClick(e, row) : undefined}
         onContextMenu={onRowContextMenu ? (e) => onRowContextMenu(e, row) : undefined}
       >
+        {selectable && (
+          // The checkbox is the select-without-viewing path: toggle only, no detail load,
+          // so its click must not reach the row handler.
+          <td className="px-2 py-1 w-8" onClick={(e) => e.stopPropagation()}>
+            <input
+              type="checkbox"
+              className="accent-accent cursor-pointer align-middle"
+              checked={!!multiSelected}
+              onChange={() => toggleOne(row)}
+              aria-label="Select row"
+            />
+          </td>
+        )}
         {columns.map((c) => (
           <td
             key={c.key}
@@ -166,19 +274,19 @@ export default function DataTable<T>({
       <>
         {paddingTop > 0 && (
           <tr aria-hidden="true">
-            <td colSpan={columns.length} style={{ height: paddingTop, padding: 0, border: 0 }} />
+            <td colSpan={colCount} style={{ height: paddingTop, padding: 0, border: 0 }} />
           </tr>
         )}
         {items.map((vi) => renderRow(rows[vi.index], vi.index))}
         {paddingBottom > 0 && (
           <tr aria-hidden="true">
-            <td colSpan={columns.length} style={{ height: paddingBottom, padding: 0, border: 0 }} />
+            <td colSpan={colCount} style={{ height: paddingBottom, padding: 0, border: 0 }} />
           </tr>
         )}
       </>
     )
   } else {
-    body = rows.map((row) => renderRow(row))
+    body = rows.map((row, i) => renderRow(row, i))
   }
 
   return (
@@ -187,6 +295,19 @@ export default function DataTable<T>({
       <table className="w-full text-xs font-data">
         <thead className="sticky top-0 z-10 bg-surface-card text-content-muted">
           <tr>
+            {selectable && (
+              <th className="px-2 py-1 w-8 text-left">
+                <input
+                  ref={headerCbRef}
+                  type="checkbox"
+                  className="accent-accent cursor-pointer align-middle"
+                  checked={allSelected}
+                  onChange={toggleAll}
+                  aria-label="Select all rows"
+                  title="Select all / clear"
+                />
+              </th>
+            )}
             {columns.map((c) => (
               <th
                 key={c.key}

@@ -13,7 +13,10 @@ export default function CompareBar() {
   const pins = useCompareStore((s) => s.pins)
   const remove = useCompareStore((s) => s.remove)
   const clear = useCompareStore((s) => s.clear)
-  const [open, setOpen] = useState(false)
+  // Open state lives in the store so a bulk "Compare the 2 selected" can open the diff
+  // directly (via showPair), not only this bar's Compare button.
+  const open = useCompareStore((s) => s.open)
+  const setOpen = useCompareStore((s) => s.setOpen)
 
   if (pins.length === 0) return null
 

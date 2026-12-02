@@ -11,6 +11,7 @@ import ContextMenu from '../components/ContextMenu'
 import SplitPane from '../components/ui/SplitPane'
 import ReqRespView from '../components/ui/ReqRespView'
 import RawView from '../components/ui/RawView'
+import { methodBadge, statusBadge } from '../lib/httpBadges'
 import { getSelectionMenuItems } from '../lib/selectionMenu'
 import { copyText } from '../lib/clipboard'
 import { rawToCurl } from '../lib/httpTransform'
@@ -286,8 +287,8 @@ export default function Intercept() {
                   <button
                     key={keyOf(item)}
                     onClick={() => setSelected(item)}
-                    className={`w-full text-left p-2 border-b border-border-subtle text-xs hover:bg-surface-hover ${
-                      selKey === keyOf(item) ? 'bg-surface-hover' : ''
+                    className={`w-full text-left p-2 border-b border-border-subtle border-l-2 text-xs hover:bg-surface-hover ${
+                      selKey === keyOf(item) ? 'border-l-accent bg-accent/10' : 'border-l-transparent'
                     }`}
                   >
                     <div className="flex items-center gap-1.5">
@@ -296,10 +297,8 @@ export default function Intercept() {
                       ) : (
                         <ArrowUp size={12} className="text-accent-tertiary shrink-0" />
                       )}
-                      <span className="font-bold text-accent">{item.method}</span>
-                      {item.kind === 'response' && item.status ? (
-                        <span className="text-content-secondary">{item.status}</span>
-                      ) : null}
+                      {methodBadge(item.method)}
+                      {item.kind === 'response' && item.status ? statusBadge(item.status) : null}
                       <span className="ml-auto"><PausedAge pausedAt={item.pausedAt} now={now} /></span>
                     </div>
                     <div className="text-content-secondary truncate">{item.host}</div>
@@ -365,7 +364,15 @@ export default function Intercept() {
                   response={{ title: 'Response (editable)', body: editor }}
                 />
               ) : (
-                <div className="flex-1 relative min-h-0">{editor}</div>
+                // A request pause has no response yet — it is paused before going upstream —
+                // so the editable request owns the pane, under a title that matches the paired
+                // response-pause layout.
+                <div className="flex flex-col flex-1 min-h-0">
+                  <div className="px-2 py-1 border-b border-border bg-surface-card shrink-0 text-[11px] font-semibold text-content-secondary">
+                    Request (editable)
+                  </div>
+                  <div className="flex-1 relative min-h-0">{editor}</div>
+                </div>
               )}
             </>
           ) : (

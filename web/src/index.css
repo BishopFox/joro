@@ -65,6 +65,26 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* DataTable multi-select cue. A left accent bar on the row's first cell — a separate
+   visual channel from the row background, which History already uses for hover, the
+   detail-selected class and per-row highlight tints, so a selected + highlighted row
+   shows both at once. Applied to the first cell because an inset box-shadow renders
+   reliably on a <td> where it does not on a <tr>. */
+.joro-row-selected > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-accent-secondary);
+}
+
+/* DataTable zebra stripe. Kept in @layer base so it sits BELOW the utilities layer: the
+   row's `hover:bg-surface-hover` still wins, and the inline backgrounds a consumer sets
+   (History's highlight tints and the burgundy detail-selected row) win over it too. The
+   faint surface-card wash just lifts alternating rows off the body so the eye tracks across
+   a wide row. */
+@layer base {
+  .joro-row-alt {
+    background-color: color-mix(in srgb, var(--color-surface-card) 55%, transparent);
+  }
+}
+
 ::selection {
   background-color: var(--color-selection);
 }
