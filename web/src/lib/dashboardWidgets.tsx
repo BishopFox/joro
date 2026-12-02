@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import NetworkGraphWidget from '../components/dashboard/NetworkGraphWidget'
 import RecentInteractionsWidget from '../components/dashboard/RecentInteractionsWidget'
 import FlaggedRequestsWidget from '../components/dashboard/FlaggedRequestsWidget'
-import TeamChatWidget from '../components/dashboard/TeamChatWidget'
+import TeamConsoleWidget from '../components/dashboard/TeamConsoleWidget'
 import ActiveUsersWidget from '../components/dashboard/ActiveUsersWidget'
 import DetectFindingsWidget from '../components/dashboard/DetectFindingsWidget'
 import TechnologiesWidget from '../components/dashboard/TechnologiesWidget'
@@ -20,7 +20,7 @@ export type WidgetId =
   | 'network-graph'
   | 'recent-interactions'
   | 'flagged-requests'
-  | 'team-chat'
+  | 'team-console'
   | 'active-users'
   | 'detect-findings'
   | 'technologies'
@@ -142,12 +142,14 @@ export const WIDGETS: WidgetDef[] = [
     render: () => <FlaggedRequestsWidget />,
   },
   {
-    // Not requiresTeam: it degrades to a local-only scratchpad off a team server.
-    id: 'team-chat',
-    label: 'Team Chat',
-    description: 'Team chat and slash commands; a local scratchpad when solo.',
-    needs: ['team'],
-    render: () => <TeamChatWidget />,
+    // The single chat widget: Team Chat pinned as the leftmost tab, plus the C2 session
+    // consoles the map opens. Chat is disabled (greyed) when not on a team server.
+    id: 'team-console',
+    label: 'Team Chat & Consoles',
+    description: 'Team chat plus C2 session consoles — the C2 map’s execution surface.',
+    requiresProxyMode: true,
+    needs: ['team', 'sliver', 'mythic'],
+    render: () => <TeamConsoleWidget />,
   },
   {
     id: 'active-users',

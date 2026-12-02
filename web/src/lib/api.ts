@@ -1565,11 +1565,13 @@ export const api = {
   sliverDisconnect: () =>
     req<{ connected: boolean }>('POST', '/sliver/disconnect'),
   sliverSessions: () =>
-    req<{ sessions: { id: string; name: string; hostname: string; os: string; arch: string; remoteAddress: string; transport: string; username: string; version: string }[]; beacons: { id: string; name: string; hostname: string; os: string; arch: string; remoteAddress: string; transport: string; username: string }[] }>('GET', '/sliver/sessions'),
+    req<{ sessions: { id: string; name: string; hostname: string; os: string; arch: string; remoteAddress: string; transport: string; username: string; version: string }[]; beacons: { id: string; name: string; hostname: string; os: string; arch: string; remoteAddress: string; transport: string; username: string }[]; pivots?: { peerId: string; parentPeerId?: string; sessionId?: string; name?: string }[] }>('GET', '/sliver/sessions'),
   sliverExecute: (sessionId: string, command: string, args: string[]) =>
     req<{ output: string; error: string }>('POST', '/sliver/execute', { sessionId, command, args }),
-  sliverCommand: (input: string) =>
-    req<{ output: string; error: string; downloadId?: string; filename?: string; sessionChanged?: boolean; sessionId?: string; sessionName?: string; disconnected?: boolean }>('POST', '/sliver/command', { input }),
+  // target, when set, runs session-level commands against that specific
+  // session/beacon instead of the server-side active session (per-session consoles).
+  sliverCommand: (input: string, target?: { sessionId: string; isBeacon?: boolean }) =>
+    req<{ output: string; error: string; downloadId?: string; filename?: string; sessionChanged?: boolean; sessionId?: string; sessionName?: string; disconnected?: boolean }>('POST', '/sliver/command', { input, sessionId: target?.sessionId, isBeacon: target?.isBeacon }),
   sliverUpload: (remotePath: string, file: File) => {
     const form = new FormData()
     form.append('file', file)
@@ -1584,9 +1586,11 @@ export const api = {
   mythicDisconnect: () =>
     req<{ connected: boolean }>('POST', '/mythic/disconnect'),
   mythicCallbacks: () =>
-    req<{ callbacks: { id: number; display_id: number; user: string; host: string; pid: number; ip: string; os: string; architecture: string; last_checkin: string; description: string; payload_type: string }[] }>('GET', '/mythic/callbacks'),
-  mythicCommand: (input: string) =>
-    req<{ output: string; error: string; downloadId?: string; filename?: string; callbackChanged?: boolean; callbackId?: number; callbackName?: string; disconnected?: boolean }>('POST', '/mythic/command', { input }),
+    req<{ callbacks: { id: number; display_id: number; user: string; host: string; pid: number; ip: string; os: string; architecture: string; last_checkin: string; description: string; payload_type: string }[]; edges?: { sourceDisplayId: number; destDisplayId: number; profile?: string }[] }>('GET', '/mythic/callbacks'),
+  // callbackId, when set, runs the command against that specific callback instead
+  // of the server-side active callback (per-callback consoles).
+  mythicCommand: (input: string, callbackId?: number) =>
+    req<{ output: string; error: string; downloadId?: string; filename?: string; callbackChanged?: boolean; callbackId?: number; callbackName?: string; disconnected?: boolean }>('POST', '/mythic/command', { input, callbackId }),
   mythicUpload: (remotePath: string, file: File) => {
     const form = new FormData()
     form.append('file', file)

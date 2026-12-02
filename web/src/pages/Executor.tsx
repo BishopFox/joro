@@ -1,18 +1,22 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { api } from '../lib/api'
 import { onSliverEvent, onMythicEvent, onPluginEvent } from '../lib/ws'
 import DynamicConfigForm from '../components/DynamicConfigForm'
 import Button from '../components/ui/Button'
-import { useExecutorStore, type OutputLine } from '../stores/executorStore'
-import { redactNow } from '../stores/streamerStore'
+import Console from '../components/Console'
+import ConsoleTabs from '../components/ConsoleTabs'
+import C2Graph from '../components/c2/C2Graph'
+import SplitPane from '../components/ui/SplitPane'
+import { useExecutorStore, type ConsoleContext } from '../stores/executorStore'
+import type { DispatchHooks } from '../lib/c2Console'
+import { useC2MenuHandlers, useC2Topo } from '../lib/useC2Actions'
+import { useC2Topology } from '../lib/c2Poll'
 import { Redacted } from '../components/Redacted'
 
 function shortId(id: string): string {
   return id.length > 8 ? id.slice(0, 8) : id
 }
-
-const EMPTY_OUTPUT: OutputLine[] = []
-const EMPTY_HISTORY: string[] = []
 
 // Mythic version the GraphQL queries are validated against; surfaced in the
 // connection UI so operators know when schema drift may cause errors.
@@ -35,20 +39,25 @@ export default function Executor() {
     setExecMode, setProviders, setTarget, setWebshell, setAuthKey,
     setConfigText, setSliverConnected, setActiveSessionName, setPluginStatus, setPluginConfigValue,
     setMythicUrl, setMythicUsername, setMythicPassword, setMythicApiToken, setMythicConnected, setActiveCallbackName,
-    setCommand, appendOutput, popOutput, clearOutput, pushHistory,
+    appendOutput,
   } = useExecutorStore()
-  const output = useExecutorStore((s) => s.outputByMode[s.execMode] ?? EMPTY_OUTPUT)
-  const history = useExecutorStore((s) => s.historyByMode[s.execMode] ?? EMPTY_HISTORY)
-  const command = useExecutorStore((s) => s.commandByMode[s.execMode] ?? '')
+
+  // The page terminal is keyed by the bare provider (sessionId ''), which drives
+  // the server-side active session — backward compatible with the old buffers.
+  const providerLabel = [...BUILTIN_PROVIDERS, ...providers].find((p) => p.name === execMode)?.label ?? execMode
+  const pageCtx: ConsoleContext = { key: execMode, provider: execMode, sessionId: '', label: providerLabel }
 
   // Transient UI flags — intentionally local so they reset on remount
   const [connecting, setConnecting] = useState(false)
   const [pluginConnecting, setPluginConnecting] = useState<Record<string, boolean>>({})
-  const [running, setRunning] = useState(false)
+  const [mapOpen, setMapOpen] = useState(true)
 
-  const outputRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const historyIdxRef = useRef(-1)
+  // C2 map: topology + right-click action handlers, shared with the dashboard map.
+  // A bounded poll (separate from the dashboard's single loop) feeds the map while
+  // the Execute tab is mounted and a C2 provider is connected.
+  const c2Topo = useC2Topo()
+  const c2Handlers = useC2MenuHandlers()
+  useC2Topology(sliverConnected || mythicConnected)
 
   // Fetch available execution providers on mount.
   useEffect(() => {
@@ -60,18 +69,14 @@ export default function Executor() {
     api.sliverStatus().then((res) => {
       if (res.connected) {
         setSliverConnected(true)
-        if (res.sessionName) {
-          setActiveSessionName(res.sessionName)
-        }
+        if (res.sessionName) setActiveSessionName(res.sessionName)
       }
     }).catch(() => {})
 
     api.mythicStatus().then((res) => {
       if (res.connected) {
         setMythicConnected(true)
-        if (res.callbackName) {
-          setActiveCallbackName(res.callbackName)
-        }
+        if (res.callbackName) setActiveCallbackName(res.callbackName)
       }
     }).catch(() => {})
 
@@ -79,9 +84,7 @@ export default function Executor() {
     api.listExecProviders().then((provs) => {
       for (const p of provs) {
         if (!p.builtin) {
-          api.pluginStatus(p.name).then((st) => {
-            setPluginStatus(p.name, st)
-          }).catch(() => {})
+          api.pluginStatus(p.name).then((st) => setPluginStatus(p.name, st)).catch(() => {})
         }
       }
     }).catch(() => {})
@@ -94,19 +97,13 @@ export default function Executor() {
       let msg = ''
       switch (ev.eventType) {
         case 'session-connected':
-          if (ev.session) {
-            msg = `[*] Session ${ev.session.name || shortId(ev.session.id)} opened - ${ev.session.remoteAddress} (${ev.session.hostname}) - ${ev.session.os}/${ev.session.arch} - ${ev.session.transport}`
-          }
+          if (ev.session) msg = `[*] Session ${ev.session.name || shortId(ev.session.id)} opened - ${ev.session.remoteAddress} (${ev.session.hostname}) - ${ev.session.os}/${ev.session.arch} - ${ev.session.transport}`
           break
         case 'session-disconnected':
-          if (ev.session) {
-            msg = `[!] Lost session ${ev.session.name || shortId(ev.session.id)}`
-          }
+          if (ev.session) msg = `[!] Lost session ${ev.session.name || shortId(ev.session.id)}`
           break
         case 'beacon-registered':
-          if (ev.beacon) {
-            msg = `[*] Beacon ${ev.beacon.name || shortId(ev.beacon.id)} registered - ${ev.beacon.remoteAddress} (${ev.beacon.hostname}) - ${ev.beacon.os}/${ev.beacon.arch} - ${ev.beacon.transport}`
-          }
+          if (ev.beacon) msg = `[*] Beacon ${ev.beacon.name || shortId(ev.beacon.id)} registered - ${ev.beacon.remoteAddress} (${ev.beacon.hostname}) - ${ev.beacon.os}/${ev.beacon.arch} - ${ev.beacon.transport}`
           break
         case 'job-stopped':
           msg = `[*] Job ${ev.jobId} (${ev.jobName || 'unknown'}) stopped`
@@ -114,18 +111,12 @@ export default function Executor() {
         case 'job-started':
           msg = `[*] Job ${ev.jobId} (${ev.jobName || 'unknown'}) started`
           break
-        case 'client-joined':
-          break // noisy, skip
-        case 'client-left':
-          break
         default:
           break
       }
-      if (msg) {
-        appendOutput({ type: 'out', text: msg })
-      }
+      if (msg) appendOutput('sliver', { type: 'out', text: msg })
     })
-  }, [execMode, sliverConnected])
+  }, [execMode, sliverConnected, appendOutput])
 
   // Listen for Mythic callback events (new callbacks checking in).
   useEffect(() => {
@@ -133,13 +124,10 @@ export default function Executor() {
     return onMythicEvent((ev) => {
       if (ev.eventType === 'callback-new' && ev.callback) {
         const cb = ev.callback
-        appendOutput({
-          type: 'out',
-          text: `[*] New callback ${cb.display_id} (${cb.payload_type}) - ${cb.user}@${cb.host} - ${cb.os}/${cb.architecture} - ${cb.ip}`,
-        })
+        appendOutput('mythic', { type: 'out', text: `[*] New callback ${cb.display_id} (${cb.payload_type}) - ${cb.user}@${cb.host} - ${cb.os}/${cb.architecture} - ${cb.ip}` })
       }
     })
-  }, [execMode, mythicConnected])
+  }, [execMode, mythicConnected, appendOutput])
 
   // Listen for plugin events when using a plugin provider.
   useEffect(() => {
@@ -150,18 +138,10 @@ export default function Executor() {
       const prefix = `plugin.${execMode}.`
       if (ev.type.startsWith(prefix)) {
         const eventType = ev.type.slice(prefix.length)
-        appendOutput({ type: 'out', text: `[event: ${eventType}] ${JSON.stringify(ev.data)}` })
+        appendOutput(execMode, { type: 'out', text: `[event: ${eventType}] ${JSON.stringify(ev.data)}` })
       }
     })
-  }, [execMode, providers, pluginStatus])
-
-  useEffect(() => {
-    outputRef.current?.scrollTo(0, outputRef.current.scrollHeight)
-  }, [output])
-
-  useEffect(() => {
-    historyIdxRef.current = -1
-  }, [execMode])
+  }, [execMode, providers, pluginStatus, appendOutput])
 
   async function connectSliver() {
     setConnecting(true)
@@ -169,14 +149,14 @@ export default function Executor() {
       const cfg = JSON.parse(configText)
       await api.sliverConnect(cfg)
       setSliverConnected(true)
-      appendOutput({ type: 'out', text: '[*] Connected to Sliver teamserver' })
+      appendOutput('sliver', { type: 'out', text: '[*] Connected to Sliver teamserver' })
     } catch (e) {
       const msg = String(e)
       if (msg.includes('already connected')) {
         setSliverConnected(true)
-        appendOutput({ type: 'out', text: '[*] Already connected to Sliver teamserver' })
+        appendOutput('sliver', { type: 'out', text: '[*] Already connected to Sliver teamserver' })
       } else {
-        appendOutput({ type: 'err', text: `Connection failed: ${msg}` })
+        appendOutput('sliver', { type: 'err', text: `Connection failed: ${msg}` })
       }
     } finally {
       setConnecting(false)
@@ -184,12 +164,10 @@ export default function Executor() {
   }
 
   async function disconnectSliver() {
-    try {
-      await api.sliverDisconnect()
-    } catch { /* ignore */ }
+    try { await api.sliverDisconnect() } catch { /* ignore */ }
     setSliverConnected(false)
     setActiveSessionName('')
-    appendOutput({ type: 'out', text: '[*] Disconnected from Sliver teamserver' })
+    appendOutput('sliver', { type: 'out', text: '[*] Disconnected from Sliver teamserver' })
   }
 
   async function connectMythic() {
@@ -202,14 +180,14 @@ export default function Executor() {
         apiToken: mythicApiToken.trim() || undefined,
       })
       setMythicConnected(true)
-      appendOutput({ type: 'out', text: '[*] Connected to Mythic' })
+      appendOutput('mythic', { type: 'out', text: '[*] Connected to Mythic' })
     } catch (e) {
       const msg = String(e)
       if (msg.includes('already connected')) {
         setMythicConnected(true)
-        appendOutput({ type: 'out', text: '[*] Already connected to Mythic' })
+        appendOutput('mythic', { type: 'out', text: '[*] Already connected to Mythic' })
       } else {
-        appendOutput({ type: 'err', text: `Connection failed: ${msg}` })
+        appendOutput('mythic', { type: 'err', text: `Connection failed: ${msg}` })
       }
     } finally {
       setConnecting(false)
@@ -217,12 +195,10 @@ export default function Executor() {
   }
 
   async function disconnectMythic() {
-    try {
-      await api.mythicDisconnect()
-    } catch { /* ignore */ }
+    try { await api.mythicDisconnect() } catch { /* ignore */ }
     setMythicConnected(false)
     setActiveCallbackName('')
-    appendOutput({ type: 'out', text: '[*] Disconnected from Mythic' })
+    appendOutput('mythic', { type: 'out', text: '[*] Disconnected from Mythic' })
   }
 
   function handleConfigFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -233,265 +209,6 @@ export default function Executor() {
     reader.readAsText(file)
   }
 
-  const handleUpload = useCallback(async (remotePath: string) => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.onchange = async () => {
-      const file = input.files?.[0]
-      if (!file) return
-      appendOutput({ type: 'cmd', text: `> upload ${remotePath}` })
-      setRunning(true)
-      try {
-        const res = await api.sliverUpload(remotePath, file)
-        appendOutput({ type: 'out', text: `[*] Uploaded to ${res.path}` })
-      } catch (e) {
-        appendOutput({ type: 'err', text: String(e) })
-      } finally {
-        setRunning(false)
-      }
-    }
-    input.click()
-  }, [])
-
-  async function run(e: React.FormEvent) {
-    e.preventDefault()
-    if (!command.trim() || running) return
-
-    // Add to history
-    pushHistory(command)
-    historyIdxRef.current = -1
-
-    appendOutput({ type: 'cmd', text: `${getPrompt()}${command}` })
-    setRunning(true)
-    const cmd = command
-    setCommand('')
-
-    try {
-      if (execMode === 'sliver') {
-        await runSliverCommand(cmd)
-      } else if (execMode === 'mythic') {
-        await runMythicCommand(cmd)
-      } else if (execMode === 'webshell') {
-        const res = await api.execute(target, webshell, authKey, cmd)
-        if (res.error) {
-          appendOutput({ type: 'err', text: res.error })
-        } else {
-          appendOutput({ type: 'out', text: res.output })
-        }
-      } else {
-        // Plugin provider
-        await runPluginCommand(execMode, cmd)
-      }
-    } catch (e) {
-      appendOutput({ type: 'err', text: String(e) })
-    } finally {
-      setRunning(false)
-      inputRef.current?.focus()
-    }
-  }
-
-  async function runSliverCommand(input: string) {
-    const trimmed = input.trim()
-    const parts = trimmed.split(/\s+/)
-    const cmd = parts[0]?.toLowerCase()
-
-    // Client-side: clear
-    if (cmd === 'clear') {
-      clearOutput()
-      return
-    }
-
-    // Client-side: upload triggers file picker
-    if (cmd === 'upload') {
-      const remotePath = parts[1]
-      if (!remotePath) {
-        appendOutput({ type: 'err', text: 'Usage: upload <remote_path>' })
-        return
-      }
-      // Remove the command echo we already added, the handleUpload will add its own
-      popOutput()
-      await handleUpload(remotePath)
-      return
-    }
-
-    // All other commands go to the backend
-    const res = await api.sliverCommand(trimmed)
-
-    // Handle session changes
-    if (res.sessionChanged) {
-      setActiveSessionName(res.sessionName || '')
-    }
-
-    // Handle disconnect
-    if (res.disconnected) {
-      setSliverConnected(false)
-      setActiveSessionName('')
-    }
-
-    // Handle special __clear__ signal
-    if (res.output === '__clear__') {
-      clearOutput()
-      return
-    }
-
-    // Handle download
-    if (res.downloadId) {
-      const a = document.createElement('a')
-      a.href = `/api/v1/sliver/download/${res.downloadId}`
-      a.download = res.filename || 'download'
-      a.click()
-    }
-
-    // Display output
-    if (res.error) {
-      appendOutput({ type: 'err', text: res.error })
-    }
-    if (res.output) {
-      appendOutput({ type: 'out', text: res.output })
-    }
-    if (!res.output && !res.error) {
-      appendOutput({ type: 'out', text: '[no output]' })
-    }
-  }
-
-  async function runMythicCommand(input: string) {
-    const trimmed = input.trim()
-    const parts = trimmed.split(/\s+/)
-    const cmd = parts[0]?.toLowerCase()
-
-    // Client-side: clear
-    if (cmd === 'clear') {
-      clearOutput()
-      return
-    }
-
-    // Client-side: upload triggers a file picker
-    if (cmd === 'upload') {
-      const remotePath = parts[1]
-      if (!remotePath) {
-        appendOutput({ type: 'err', text: 'Usage: upload <remote_path>' })
-        return
-      }
-      // Remove the command echo we already added; the picker adds its own.
-      popOutput()
-      const inputEl = document.createElement('input')
-      inputEl.type = 'file'
-      inputEl.onchange = async () => {
-        const file = inputEl.files?.[0]
-        if (!file) return
-        appendOutput({ type: 'cmd', text: `> upload ${remotePath}` })
-        setRunning(true)
-        try {
-          const res = await api.mythicUpload(remotePath, file)
-          appendOutput({ type: 'out', text: `[*] Uploaded to ${res.path}` })
-        } catch (e) {
-          appendOutput({ type: 'err', text: String(e) })
-        } finally {
-          setRunning(false)
-        }
-      }
-      inputEl.click()
-      return
-    }
-
-    const res = await api.mythicCommand(trimmed)
-
-    if (res.callbackChanged) {
-      setActiveCallbackName(res.callbackName || '')
-    }
-
-    if (res.disconnected) {
-      setMythicConnected(false)
-      setActiveCallbackName('')
-    }
-
-    if (res.downloadId) {
-      const a = document.createElement('a')
-      a.href = `/api/v1/mythic/download/${res.downloadId}`
-      a.download = res.filename || 'download'
-      a.click()
-    }
-
-    if (res.error) {
-      appendOutput({ type: 'err', text: res.error })
-    }
-    if (res.output) {
-      appendOutput({ type: 'out', text: res.output })
-    }
-    if (!res.output && !res.error) {
-      appendOutput({ type: 'out', text: '[no output]' })
-    }
-  }
-
-  async function runPluginCommand(providerName: string, input: string) {
-    const trimmed = input.trim()
-    if (trimmed.toLowerCase() === 'clear') {
-      clearOutput()
-      return
-    }
-
-    const res = await api.pluginCommand(providerName, trimmed)
-
-    if (res.clear) {
-      clearOutput()
-      return
-    }
-
-    if (res.downloadId) {
-      const a = document.createElement('a')
-      a.href = `/api/v1/plugin/${providerName}/download/${res.downloadId}`
-      a.download = res.filename || 'download'
-      a.click()
-    }
-
-    if (res.error) {
-      appendOutput({ type: 'err', text: res.error! })
-    }
-    if (res.output) {
-      appendOutput({ type: 'out', text: res.output })
-    }
-    if (!res.output && !res.error) {
-      appendOutput({ type: 'out', text: '[no output]' })
-    }
-  }
-
-  function getPrompt(): string {
-    if (execMode === 'webshell') return '$ '
-    if (execMode === 'sliver') {
-      if (activeSessionName) return `sliver (${redactNow(activeSessionName, 'host')}) > `
-      return 'sliver > '
-    }
-    if (execMode === 'mythic') {
-      if (activeCallbackName) return `mythic (${redactNow(activeCallbackName, 'host')}) > `
-      return 'mythic > '
-    }
-    // Plugin provider prompt
-    return `${execMode} > `
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      if (history.length === 0) return
-      if (historyIdxRef.current < 0) {
-        historyIdxRef.current = history.length - 1
-      } else if (historyIdxRef.current > 0) {
-        historyIdxRef.current--
-      }
-      setCommand(history[historyIdxRef.current])
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      if (historyIdxRef.current < 0) return
-      if (historyIdxRef.current < history.length - 1) {
-        historyIdxRef.current++
-        setCommand(history[historyIdxRef.current])
-      } else {
-        historyIdxRef.current = -1
-        setCommand('')
-      }
-    }
-  }
-
   const isConfigured = execMode === 'webshell'
     ? !!target && !!webshell && !!authKey
     : execMode === 'sliver'
@@ -499,12 +216,40 @@ export default function Executor() {
       : execMode === 'mythic'
         ? mythicConnected
         : (pluginStatus[execMode]?.connected ?? false)
-  const canRun = !running && isConfigured
 
-  return (
-    <div className="flex flex-col flex-1 min-h-0 p-3 gap-3">
-      {/* Connection form */}
-      <div className="bg-surface-card rounded border border-border p-3">
+  const hooks: DispatchHooks = {
+    webshell: { target, path: webshell, authKey },
+    onSessionChanged: (name) => setActiveSessionName(name),
+    onCallbackChanged: (name) => setActiveCallbackName(name),
+    onDisconnected: () => {
+      if (execMode === 'sliver') { setSliverConnected(false); setActiveSessionName('') }
+      else if (execMode === 'mythic') { setMythicConnected(false); setActiveCallbackName('') }
+    },
+  }
+
+  const emptyHint = execMode === 'webshell'
+    ? 'Configure connection above and run commands below'
+    : isConfigured ? "Type 'help' for available commands" : 'Connect above to execute commands below'
+
+  // The map header (collapse toggle) is reused whether the map is expanded (as the
+  // top pane's header) or collapsed (as a thin bar above the lower split).
+  const mapHeaderBtn = (
+    <button
+      onClick={() => setMapOpen((v) => !v)}
+      className="flex items-center gap-1.5 w-full px-3 py-2 text-xs font-semibold text-content-muted uppercase tracking-wide hover:text-content-primary shrink-0"
+    >
+      {mapOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+      Network Graph
+      <span className="ml-1 normal-case tracking-normal text-content-muted font-normal">· right-click an implant to interact</span>
+    </button>
+  )
+
+  // Connection form (middle section) — static, sized to its own content, which varies
+  // by provider (web shell vs Sliver vs Mythic). It is NOT a resizable pane: only the
+  // graph/command divider moves, so resizing trades space between the network graph and
+  // the command window while this form keeps its natural height.
+  const connectionSection = (
+    <div className="bg-surface-card rounded border border-border p-3">
         <div className="flex items-center gap-3 mb-2">
           <h2 className="text-xs font-semibold text-content-muted uppercase tracking-wide">Connection</h2>
           <div className="flex gap-1 bg-surface-input rounded-sm p-0.5">
@@ -555,37 +300,30 @@ export default function Executor() {
         ) : execMode === 'sliver' ? (
           <div className="space-y-3">
             {!sliverConnected ? (
-              <>
-                <div>
-                  <label className="text-xs text-content-muted block mb-1">Operator Config (JSON)</label>
-                  <p className="text-xs text-content-secondary mb-2">
-                    Export from Sliver teamserver: <code className="text-accent-secondary">new-player --operator joro --lhost &lt;teamserver-ip&gt; --save /tmp/joro.cfg</code>. Upload the resulting <code className="text-accent-secondary">.cfg</code> file or paste its contents below.
-                  </p>
-                  <div className="flex gap-2 items-start">
-                    <textarea
-                      value={configText}
-                      onChange={(e) => setConfigText(e.target.value)}
-                      placeholder='Paste operator config JSON or use file upload...'
-                      rows={4}
-                      className="flex-1 bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border font-mono resize-none joro-redact-field"
-                    />
-                    <div className="flex flex-col gap-2">
-                      <label className="px-3 py-1.5 rounded-sm bg-surface-input border border-border text-xs text-content-secondary hover:bg-surface-hover cursor-pointer text-center">
-                        Upload
-                        <input type="file" accept=".json,.cfg" onChange={handleConfigFile} className="hidden" />
-                      </label>
-                      <Button
-                        variant="forward"
-                        onClick={connectSliver}
-                        loading={connecting}
-                        disabled={connecting || !configText.trim()}
-                      >
-                        {connecting ? 'Connecting...' : 'Connect'}
-                      </Button>
-                    </div>
+              <div>
+                <label className="text-xs text-content-muted block mb-1">Operator Config (JSON)</label>
+                <p className="text-xs text-content-secondary mb-2">
+                  Export from Sliver teamserver: <code className="text-accent-secondary">new-player --operator joro --lhost &lt;teamserver-ip&gt; --save /tmp/joro.cfg</code>. Upload the resulting <code className="text-accent-secondary">.cfg</code> file or paste its contents below.
+                </p>
+                <div className="flex gap-2 items-start">
+                  <textarea
+                    value={configText}
+                    onChange={(e) => setConfigText(e.target.value)}
+                    placeholder='Paste operator config JSON or use file upload...'
+                    rows={4}
+                    className="flex-1 bg-surface-input text-xs px-2 py-1.5 rounded-sm border border-border font-mono resize-none joro-redact-field"
+                  />
+                  <div className="flex flex-col gap-2">
+                    <label className="px-3 py-1.5 rounded-sm bg-surface-input border border-border text-xs text-content-secondary hover:bg-surface-hover cursor-pointer text-center">
+                      Upload
+                      <input type="file" accept=".json,.cfg" onChange={handleConfigFile} className="hidden" />
+                    </label>
+                    <Button variant="forward" onClick={connectSliver} loading={connecting} disabled={connecting || !configText.trim()}>
+                      {connecting ? 'Connecting...' : 'Connect'}
+                    </Button>
                   </div>
                 </div>
-              </>
+              </div>
             ) : (
               <div className="flex items-center gap-3">
                 <span className="text-xs text-semantic-success font-semibold">Connected</span>
@@ -595,9 +333,7 @@ export default function Executor() {
                   </span>
                 )}
                 <div className="flex-1" />
-                <Button variant="destructive" onClick={disconnectSliver}>
-                  Disconnect
-                </Button>
+                <Button variant="destructive" onClick={disconnectSliver}>Disconnect</Button>
               </div>
             )}
           </div>
@@ -667,9 +403,7 @@ export default function Executor() {
                   </span>
                 )}
                 <div className="flex-1" />
-                <Button variant="destructive" onClick={disconnectMythic}>
-                  Disconnect
-                </Button>
+                <Button variant="destructive" onClick={disconnectMythic}>Disconnect</Button>
               </div>
             )}
           </div>
@@ -691,73 +425,89 @@ export default function Executor() {
                   try {
                     await api.pluginConnect(execMode, config)
                     setPluginStatus(execMode, { connected: true })
-                    appendOutput({ type: 'out', text: `[*] Connected to ${provider.label}` })
-                    // Refresh full status
-                    api.pluginStatus(execMode).then((st) => {
-                      setPluginStatus(execMode, st)
-                    }).catch(() => {})
+                    appendOutput(execMode, { type: 'out', text: `[*] Connected to ${provider.label}` })
+                    api.pluginStatus(execMode).then((st) => setPluginStatus(execMode, st)).catch(() => {})
                   } catch (e) {
-                    appendOutput({ type: 'err', text: `Connection failed: ${String(e)}` })
+                    appendOutput(execMode, { type: 'err', text: `Connection failed: ${String(e)}` })
                   } finally {
                     setPluginConnecting((prev) => ({ ...prev, [execMode]: false }))
                   }
                 }}
                 onDisconnect={async () => {
-                  try {
-                    await api.pluginDisconnect(execMode)
-                  } catch { /* ignore */ }
+                  try { await api.pluginDisconnect(execMode) } catch { /* ignore */ }
                   setPluginStatus(execMode, { connected: false })
-                  appendOutput({ type: 'out', text: `[*] Disconnected from ${provider.label}` })
+                  appendOutput(execMode, { type: 'out', text: `[*] Disconnected from ${provider.label}` })
                 }}
               />
             )
           })()
         )}
-      </div>
+    </div>
+  )
 
-      {/* Terminal output */}
-      <div
-        ref={outputRef}
-        className="flex-1 bg-surface-terminal rounded border border-border p-3 font-mono text-xs overflow-auto"
-      >
-        {output.length === 0 ? (
-          <span className="text-content-muted">
-            {execMode === 'webshell'
-              ? 'Configure connection above and run commands below'
-              : isConfigured
-                ? "Type 'help' for available commands"
-                : 'Connect above to execute commands below'}
-          </span>
-        ) : (
-          output.map((line, i) => (
-            <div
-              key={i}
-              className={line.type === 'cmd' ? 'text-accent' : line.type === 'err' ? 'text-semantic-error' : 'text-semantic-success'}
-            >
-              <pre className="whitespace-pre-wrap">{line.text}</pre>
+  // Command window (bottom section) — the provider console is the leading tab;
+  // session consoles opened from the map appear alongside it.
+  const commandWindow = (
+    <div className="h-full min-h-0 flex flex-col bg-surface-card rounded border border-border">
+      <ConsoleTabs
+        leading={[{
+          key: 'provider',
+          label: providerLabel,
+          content: (
+            <Console
+              ctx={pageCtx}
+              hooks={hooks}
+              enabled={isConfigured}
+              placeholder={execMode === 'sliver' || execMode === 'mythic' ? 'help' : 'whoami'}
+              emptyHint={emptyHint}
+            />
+          ),
+        }]}
+      />
+    </div>
+  )
+
+  // The lower area: the static Connection form above the command window. There is no
+  // divider between them — the command window simply takes whatever height the form
+  // leaves, so dragging the graph divider above grows or shrinks the command window.
+  const lowerArea = (
+    <div className="flex flex-col flex-1 min-h-0">
+      <div className="shrink-0 pb-1.5">{connectionSection}</div>
+      <div className="flex-1 min-h-0">{commandWindow}</div>
+    </div>
+  )
+
+  // The only resizable divider is between the Network Graph (top) and the lower area
+  // (the static Connection form above the command window). Dragging it trades space
+  // between the graph and the command window; the Connection form keeps its content
+  // height. When the map is collapsed it is a thin header bar and nothing resizes.
+  return (
+    <div className="flex flex-col flex-1 min-h-0 p-3">
+      {mapOpen ? (
+        <SplitPane
+          direction="vertical"
+          persistId="executor-map"
+          defaultFraction={0.4}
+          min={0.15}
+          max={0.78}
+          className="flex-1 min-h-0"
+          secondClassName="pt-1.5"
+          first={
+            <div className="flex flex-col h-full bg-surface-card rounded border border-border">
+              {mapHeaderBtn}
+              <div className="flex-1 min-h-0 border-t border-border">
+                <C2Graph topo={c2Topo} handlers={c2Handlers} />
+              </div>
             </div>
-          ))
-        )}
-      </div>
-
-      {/* Command input */}
-      <form onSubmit={run} className="flex gap-2">
-        <span className="text-accent self-center font-mono text-xs whitespace-nowrap">
-          {getPrompt().trimEnd()}
-        </span>
-        <input
-          ref={inputRef}
-          value={command}
-          onChange={(e) => setCommand(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={!isConfigured}
-          placeholder={execMode === 'sliver' || execMode === 'mythic' ? 'help' : 'whoami'}
-          className="flex-1 bg-surface-input text-xs px-3 py-1.5 rounded-sm border border-border disabled:opacity-50 font-mono"
+          }
+          second={lowerArea}
         />
-        <Button type="submit" variant="secondary" loading={running} disabled={!canRun}>
-          {running ? 'Running...' : 'Run'}
-        </Button>
-      </form>
+      ) : (
+        <div className="flex flex-col flex-1 min-h-0">
+          <div className="bg-surface-card rounded border border-border shrink-0 mb-1.5">{mapHeaderBtn}</div>
+          {lowerArea}
+        </div>
+      )}
     </div>
   )
 }

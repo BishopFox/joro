@@ -395,7 +395,8 @@ func decodeJobSummary(data []byte) (uint32, string) {
 // Sessions / Beacons (existing, refactored)
 // ---------------------------------------------------------------------------
 
-// SessionInfo holds decoded session data.
+// SessionInfo holds decoded session data. Field numbers below are from
+// clientpb.Session (see the package header's proto reference).
 type SessionInfo struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
@@ -417,7 +418,8 @@ func decodeSession(data []byte) SessionInfo {
 		}
 		data = data[n:]
 
-		if typ == protowire.BytesType {
+		switch typ {
+		case protowire.BytesType:
 			v, n := protowire.ConsumeBytes(data)
 			if n < 0 {
 				return s
@@ -442,10 +444,8 @@ func decodeSession(data []byte) SessionInfo {
 				s.RemoteAddress = string(v)
 			case 16:
 				s.Version = string(v)
-			default:
-				// skip unknown bytes field
 			}
-		} else {
+		default:
 			var ok bool
 			data, ok = skipField(data, typ)
 			if !ok {
@@ -454,6 +454,127 @@ func decodeSession(data []byte) SessionInfo {
 		}
 	}
 	return s
+}
+
+// ---------------------------------------------------------------------------
+// Pivot graph (attack-path peers between sessions)
+// ---------------------------------------------------------------------------
+
+// maxPivotPeers bounds a decoded pivot graph, mirroring sliver-gui's cap. A graph
+// larger than this is truncated rather than allowed to balloon the response.
+const maxPivotPeers = 500
+
+// PivotPeer is one node in the pivot (attack-path) graph, keyed on PeerID the way
+// sliver-gui's normalizePivotTopology is. ParentPeerID is 0 for a top-level peer
+// (rooted at the Sliver server). SessionID is the peer's live Session.ID when the
+// server currently resolves that session, and empty when it does not — a dropped
+// relay still appears here with its PeerID, so the UI can keep it as a broken node
+// with its subtree intact rather than re-parenting the subtree to the server.
+// PeerID/ParentPeerID marshal as JSON strings (the `,string` option): a Sliver
+// peer id is a full int64 and would lose precision as a JavaScript number past
+// 2^53, silently mis-keying the peer<->parent maps. sliver-gui keeps them as
+// strings for the same reason.
+type PivotPeer struct {
+	PeerID       int64  `json:"peerId,string"`
+	ParentPeerID int64  `json:"parentPeerId,string,omitempty"`
+	SessionID    string `json:"sessionId,omitempty"`
+	Name         string `json:"name,omitempty"`
+}
+
+// decodePivotGraph decodes a clientpb.PivotGraph into a flat peer list keyed on
+// PeerID, mirroring sliver-gui's normalizePivotTopology. The id space is internally
+// consistent: both a peer and its parent are identified by the entry's own PeerID
+// (field 1), so no cross-message join is needed and a peer survives even when its
+// Session submessage is absent.
+//
+// Keep-in-sync with upstream Sliver proto (clientpb.PivotGraph / PivotGraphEntry):
+//   PivotGraph      { repeated PivotGraphEntry Children = 1 }
+//   PivotGraphEntry { int64 PeerID = 1; Session Session = 2; string Name = 3;
+//                     repeated PivotGraphEntry Children = 4 }
+// Field numbers are hand-decoded and must be verified against upstream when bumping
+// Sliver support — a wrong number reads as empty/zero here with no error. Note the
+// two DISTINCT peer ids: the entry's PeerID is field 1 (always set; the key used
+// here); the Session submessage's own PeerID is field 25 (a different value for
+// child entries) and is deliberately NOT used as a key. The session id is only
+// reachable through the lazily-populated Session submessage (field 2, Session.ID =
+// field 1), so a peer whose session the server cannot resolve carries a PeerID but
+// no SessionID — by design, so the UI can still place it.
+func decodePivotGraph(data []byte) []PivotPeer {
+	peers := []PivotPeer{}
+	seen := map[int64]bool{}
+	var walk func(entry []byte, parentPeerID int64)
+	walk = func(entry []byte, parentPeerID int64) {
+		if len(peers) >= maxPivotPeers {
+			return
+		}
+		peerID := decodeVarintField(entry, 1) // PivotGraphEntry.PeerID
+		// A zero/missing or already-seen PeerID (a cycle) has no stable key to
+		// attach children to, so stop this subtree rather than mis-root it.
+		if peerID == 0 || seen[peerID] {
+			return
+		}
+		seen[peerID] = true
+		p := PivotPeer{PeerID: peerID, ParentPeerID: parentPeerID}
+		eachSubmsg(entry, 2, func(sess []byte) { p.SessionID = decodeStringField1(sess) }) // Session.ID
+		eachSubmsg(entry, 3, func(v []byte) { p.Name = string(v) })                        // Name
+		peers = append(peers, p)
+		// PivotGraphEntry.Children = field 4 (repeated PivotGraphEntry)
+		eachSubmsg(entry, 4, func(child []byte) { walk(child, peerID) })
+	}
+	// PivotGraph.Children = field 1 (repeated PivotGraphEntry); top-level peers get parent 0.
+	eachSubmsg(data, 1, func(entry []byte) { walk(entry, 0) })
+	return peers
+}
+
+// decodeVarintField returns the first varint value at the given field number, or 0.
+func decodeVarintField(data []byte, field protowire.Number) int64 {
+	for len(data) > 0 {
+		num, typ, n := protowire.ConsumeTag(data)
+		if n < 0 {
+			return 0
+		}
+		data = data[n:]
+		if typ == protowire.VarintType && num == field {
+			v, n := protowire.ConsumeVarint(data)
+			if n < 0 {
+				return 0
+			}
+			return int64(v)
+		}
+		var ok bool
+		data, ok = skipField(data, typ)
+		if !ok {
+			return 0
+		}
+	}
+	return 0
+}
+
+// eachSubmsg calls fn with the bytes value of every field whose number is field.
+func eachSubmsg(data []byte, field protowire.Number, fn func([]byte)) {
+	for len(data) > 0 {
+		num, typ, n := protowire.ConsumeTag(data)
+		if n < 0 {
+			return
+		}
+		data = data[n:]
+		if typ == protowire.BytesType {
+			v, n := protowire.ConsumeBytes(data)
+			if n < 0 {
+				return
+			}
+			data = data[n:]
+			if num == field {
+				fn(v)
+			}
+			continue
+		}
+		var ok bool
+		data, ok = skipField(data, typ)
+		if !ok {
+			return
+		}
+	}
 }
 
 // decodeSessions decodes a clientpb.Sessions message (field 1 = repeated Session).

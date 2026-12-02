@@ -316,6 +316,26 @@ func (c *Client) ListBeacons(ctx context.Context) ([]BeaconInfo, error) {
 	return beacons, nil
 }
 
+// PivotGraph returns the pivot (attack-path) peers between sessions. The RPC
+// takes commonpb.Empty and returns clientpb.PivotGraph. Older teamservers that
+// predate the pivot graph return an RPC error, which the caller treats as "no
+// pivots" rather than a failure.
+func (c *Client) PivotGraph(ctx context.Context) ([]PivotPeer, error) {
+	conn, connected := c.connInfo()
+	if !connected {
+		return nil, fmt.Errorf("not connected")
+	}
+
+	req := []byte{}
+	var resp []byte
+
+	if err := conn.Invoke(ctx, "/rpcpb.SliverRPC/PivotGraph", &req, &resp); err != nil {
+		return nil, fmt.Errorf("PivotGraph RPC: %w", err)
+	}
+
+	return decodePivotGraph(resp), nil
+}
+
 // ---------------------------------------------------------------------------
 // Execution
 // ---------------------------------------------------------------------------

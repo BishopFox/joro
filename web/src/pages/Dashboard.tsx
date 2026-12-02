@@ -17,9 +17,18 @@ import {
   type DataNeed,
   type WidgetDef,
 } from '../lib/dashboardWidgets'
-import { presetOrDefault, allSlots, PRESETS, clearRegionFractions } from '../lib/dashboardPresets'
+import {
+  presetOrDefault,
+  effectiveSlots,
+  rowSlotDefs,
+  renderRoot,
+  defaultCustomGrid,
+  PRESETS,
+  clearRegionFractions,
+} from '../lib/dashboardPresets'
 import CveTicker from '../components/dashboard/CveTicker'
 import SlotEditFrame from '../components/dashboard/SlotEditFrame'
+import CustomLeafFrame from '../components/dashboard/CustomLeafFrame'
 import AddWidgetModal from '../components/dashboard/AddWidgetModal'
 import Button from '../components/ui/Button'
 import { useDashboardPolling } from '../lib/useDashboardPolling'
@@ -84,8 +93,8 @@ export default function Dashboard({ teamMode = false }: DashboardProps) {
   const ctx: AvailabilityCtx = useMemo(() => ({ mode, teamMode }), [mode, teamMode])
 
   const slotLabel = useCallback(
-    (key: string) => allSlots(preset).find((s) => s.key === key)?.label ?? key,
-    [preset]
+    (key: string) => effectiveSlots(modeLayout).find((s) => s.key === key)?.label ?? key,
+    [modeLayout]
   )
 
   // A slot resolves to a widget only if the id is known AND available in this
@@ -174,8 +183,11 @@ export default function Dashboard({ teamMode = false }: DashboardProps) {
       if (!editing || locked) return inner
       const assigned = modeLayout.slots[key]
       const filled = !!assigned && assigned !== NO_WIDGET
+      // The custom layout's panes carry the structural split/close controls; the fixed
+      // presets' named slots do not. Both frames share the add/replace/drag-swap props.
+      const Frame = preset.id === 'custom' ? CustomLeafFrame : SlotEditFrame
       return (
-        <SlotEditFrame
+        <Frame
           key={key}
           slotKey={key}
           label={slotLabel(key)}
@@ -185,15 +197,17 @@ export default function Dashboard({ teamMode = false }: DashboardProps) {
           onReplace={setPicker}
         >
           {inner ?? (filled ? <UnavailableSlot /> : null)}
-        </SlotEditFrame>
+        </Frame>
       )
     },
-    [slot, editing, locked, modeLayout, layoutMode, slotLabel]
+    [slot, editing, locked, modeLayout, layoutMode, slotLabel, preset]
   )
   const barMain = slot('barMain', BAR_MAIN_CHROME)
   const barAside = slot('barAside', BAR_ASIDE_CHROME)
-  const showBar = Boolean(barMain || barAside)
-  const hasRowWidget = preset.slots.some((s) => resolve(s.key) !== null)
+  // The custom layout has no pinned bottom bar — Team Chat and Active Users are ordinary
+  // grid widgets there, placed like any other. The fixed presets keep the shared bar.
+  const showBar = preset.id !== 'custom' && Boolean(barMain || barAside)
+  const hasRowWidget = rowSlotDefs(modeLayout).some((s) => resolve(s.key) !== null)
 
   return (
     <div className="flex flex-col h-full">
@@ -218,7 +232,7 @@ export default function Dashboard({ teamMode = false }: DashboardProps) {
           </select>
         )}
         {editing && locked && (
-          <Button size="sm" variant="forward" icon={<Copy size={12} />} onClick={() => setPreset(layoutMode, 'grid')}>
+          <Button size="sm" variant="forward" icon={<Copy size={12} />} onClick={() => setPreset(layoutMode, 'custom')}>
             Duplicate to customize
           </Button>
         )}
@@ -247,7 +261,10 @@ export default function Dashboard({ teamMode = false }: DashboardProps) {
 
       <div className="flex flex-col flex-1 min-h-0 p-2 pt-1 gap-2">
         {hasRowWidget || (editing && !locked) ? (
-          preset.renderRow({ slot: rowSlot, present, mode: layoutMode })
+          renderRoot(
+            preset.id === 'custom' ? modeLayout.grid ?? defaultCustomGrid() : preset.geometry,
+            { slot: rowSlot, present, mode: layoutMode }
+          )
         ) : (
           <div className="flex-1 min-h-0 flex items-center justify-center">
             <span className="text-content-muted text-xs">

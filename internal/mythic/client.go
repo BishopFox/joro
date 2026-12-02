@@ -369,6 +369,61 @@ func (c *Client) ListCallbacks(ctx context.Context) ([]CallbackInfo, error) {
 	return out, nil
 }
 
+// CallbackEdge is one active p2p route between two callbacks (an attack-path /
+// pivot edge), addressed by display_id so it lines up with the callback nodes the
+// UI already renders.
+type CallbackEdge struct {
+	SourceDisplayID int    `json:"sourceDisplayId"`
+	DestDisplayID   int    `json:"destDisplayId"`
+	Profile         string `json:"profile,omitempty"`
+}
+
+// ListCallbackEdges returns the active callbackgraphedge routes as pivot edges.
+//
+// Field names target Mythic 3.3+ (see the package header). Unlike Sliver's
+// silently-numbered protobuf, an unknown GraphQL field errors at query time, and
+// the caller treats that error as "no edges" — so a schema drift degrades to an
+// empty attack-path rather than a crash. A self-edge (source == destination) is a
+// callback's own egress C2 to Mythic, already drawn as a Mythic->callback edge, so
+// it is dropped here; only genuine callback-to-callback routes are returned.
+func (c *Client) ListCallbackEdges(ctx context.Context) ([]CallbackEdge, error) {
+	var data struct {
+		Callbackgraphedge []struct {
+			Source struct {
+				DisplayID int `json:"display_id"`
+			} `json:"source"`
+			Destination struct {
+				DisplayID int `json:"display_id"`
+			} `json:"destination"`
+			C2Profile struct {
+				Name string `json:"name"`
+			} `json:"c2profile"`
+		} `json:"callbackgraphedge"`
+	}
+	q := `query CallbackEdges {
+		callbackgraphedge(where: {end_timestamp: {_is_null: true}}) {
+			source { display_id }
+			destination { display_id }
+			c2profile { name }
+		}
+	}`
+	if err := c.graphql(ctx, q, nil, &data); err != nil {
+		return nil, err
+	}
+	out := make([]CallbackEdge, 0, len(data.Callbackgraphedge))
+	for _, e := range data.Callbackgraphedge {
+		if e.Source.DisplayID == e.Destination.DisplayID || e.Source.DisplayID == 0 || e.Destination.DisplayID == 0 {
+			continue
+		}
+		out = append(out, CallbackEdge{
+			SourceDisplayID: e.Source.DisplayID,
+			DestDisplayID:   e.Destination.DisplayID,
+			Profile:         e.C2Profile.Name,
+		})
+	}
+	return out, nil
+}
+
 // LoadedCommands returns the commands loaded into a callback's agent, used to
 // render a per-callback `help` reflecting the real agent capabilities.
 func (c *Client) LoadedCommands(ctx context.Context, callbackDisplayID int) ([]CommandInfo, error) {

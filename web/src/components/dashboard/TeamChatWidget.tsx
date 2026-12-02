@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import DashboardPanel, { EmptyPanelBody } from '../DashboardPanel'
+import { EmptyPanelBody } from '../DashboardPanel'
 import Button from '../ui/Button'
 import CollabSwapModal from '../CollabSwapModal'
 import { useFlaggedModal } from './useFlaggedModal'
@@ -26,7 +26,9 @@ const SLASH_HELP = [
   '/help - show this help',
 ].join('\n')
 
-export default function TeamChatWidget() {
+// TeamChatBody is the chat content without panel chrome. It renders as the pinned
+// leading "Team Chat" tab of the console widget (the one chat widget on the dashboard).
+export function TeamChatBody() {
   const settings = useSettingsStore((s) => s.settings)
   const setSettings = useSettingsStore((s) => s.setSettings)
   const teamMode = isTeamMode(settings)
@@ -48,6 +50,32 @@ export default function TeamChatWidget() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [teamMode ? teamMessages : localMessages])
+
+  // Single player: there is no team server to chat with, so the section is disabled and
+  // greyed rather than kept as a local scratchpad. (Placed after the hooks above so the
+  // hook order is stable whether or not a team server is connected.)
+  if (!teamMode) {
+    return (
+      <div className="flex-1 min-h-0 flex flex-col opacity-60">
+        <div className="flex-1 flex items-center justify-center px-3 py-4">
+          <span className="text-content-muted text-xs text-center">
+            Team chat is disabled in single player mode
+          </span>
+        </div>
+        <div className="shrink-0 flex gap-2 px-3 py-2 border-t border-border">
+          <input
+            type="text"
+            disabled
+            placeholder="Team chat is disabled in single player mode"
+            className="flex-1 bg-surface-input text-content-muted text-xs px-2 py-1.5 rounded border border-border placeholder:text-content-muted cursor-not-allowed"
+          />
+          <Button variant="secondary" disabled>
+            Send
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   const sendMessage = async () => {
     const text = draft.trim()
@@ -187,13 +215,7 @@ export default function TeamChatWidget() {
   const error = flagError || flaggedError
 
   return (
-    <DashboardPanel
-      title="Team Chat"
-      headerExtra={
-        !teamMode ? <span className="ml-2 text-content-muted text-xs">(local only)</span> : undefined
-      }
-      bodyClassName="flex-1 min-h-0 flex flex-col"
-    >
+    <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
         {teamMode ? (
           teamMessages.length === 0 ? (
@@ -283,6 +305,7 @@ export default function TeamChatWidget() {
           }}
         />
       )}
-    </DashboardPanel>
+    </div>
   )
 }
+

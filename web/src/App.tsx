@@ -161,7 +161,7 @@ export default function App() {
   //
   // Pushed from App, not from a widget, so it fires on every page and survives
   // a layout that has no team widgets at all. No relay reconnect involved.
-  const chatInLayout = layoutIncludes(dashboardLayout, teamMode ? 'team' : 'local', 'team-chat')
+  const chatInLayout = layoutIncludes(dashboardLayout, teamMode ? 'team' : 'local', 'team-console')
   useEffect(() => {
     if (!teamMode) return
     const project = settings?.shareProjectName ? activeProject : ''
