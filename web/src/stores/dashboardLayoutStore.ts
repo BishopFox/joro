@@ -3,8 +3,18 @@ import {
   DEFAULT_LOCAL_LAYOUT,
   DEFAULT_TEAM_LAYOUT,
   V2_DEFAULT_LOCAL,
+  BAR_SLOTS,
   allSlots,
   presetOrDefault,
+  rowSlotDefs,
+  gridLeaves,
+  mapLeaf,
+  removeLeaf,
+  freshLeaf,
+  newSplitId,
+  sanitizeGrid,
+  seedCustomGrid,
+  defaultCustomGrid,
   type ModeLayout,
   type PresetId,
   type SlotMap,
@@ -15,7 +25,7 @@ const STORAGE_KEY = 'joro-dashboard-layout'
 // The dashboard's bottom-bar height used to live under its own key.
 const LEGACY_HEIGHT_KEY = 'joro-chat-height'
 
-export const LAYOUT_VERSION = 5
+export const LAYOUT_VERSION = 6
 export const DEFAULT_BAR_HEIGHT = 256
 export const MIN_BAR_HEIGHT = 100
 export const MAX_BAR_HEIGHT = 600
@@ -43,9 +53,27 @@ function clampHeight(n: unknown, fallback: number): number {
 function sanitizeMode(raw: unknown, mode: LayoutMode): ModeLayout {
   const fallback = defaultFor(mode)
   if (!raw || typeof raw !== 'object') return { ...fallback, slots: { ...fallback.slots } }
-  const obj = raw as { preset?: unknown; slots?: unknown }
+  const obj = raw as { preset?: unknown; slots?: unknown; grid?: unknown }
   const preset = presetOrDefault(String(obj.preset ?? ''), fallback.preset)
   const stored = (obj.slots && typeof obj.slots === 'object' ? obj.slots : {}) as Record<string, unknown>
+
+  // The custom preset's slot set is its grid's leaves, not a fixed list. Validate the
+  // tree (bounded; a malformed blob falls back to a single empty pane), then key the
+  // slots off its leaves plus the shared bar slots. Unknown widget ids are preserved
+  // for the same downgrade-safety reason as the fixed presets below.
+  if (preset.id === 'custom') {
+    const grid = sanitizeGrid(obj.grid) ?? defaultCustomGrid()
+    const slots: SlotMap = {}
+    for (const key of gridLeaves(grid)) {
+      const v = stored[key]
+      slots[key] = typeof v === 'string' && v ? v : NO_WIDGET
+    }
+    for (const s of BAR_SLOTS) {
+      const v = stored[s.key]
+      slots[s.key] = typeof v === 'string' && v ? v : fallback.slots[s.key] ?? NO_WIDGET
+    }
+    return { preset: 'custom', slots, grid }
+  }
 
   // Keep only slots the chosen preset declares, and fall back per key so a
   // partially-written blob still produces a usable layout.
@@ -148,7 +176,16 @@ function migrateV4(obj: Partial<DashboardLayout>): Partial<DashboardLayout> {
     }
     return m
   }
-  return { ...obj, version: LAYOUT_VERSION, local: patch(obj.local) as ModeLayout, team: patch(obj.team) as ModeLayout }
+  return { ...obj, version: 5, local: patch(obj.local) as ModeLayout, team: patch(obj.team) as ModeLayout }
+}
+
+// migrateV5 upgrades a version-5 blob to version 6. Version 6 only ADDS the optional
+// 'custom' preset (a grid tree on ModeLayout) — every existing layout is still valid
+// as-is — so this is a pure version bump with nothing to transform. It exists only
+// because sanitize falls back to defaults() for any version it doesn't recognise:
+// bumping LAYOUT_VERSION without a step here would reset every operator's layout.
+function migrateV5(obj: Partial<DashboardLayout>): Partial<DashboardLayout> {
+  return { ...obj, version: 6 }
 }
 
 // isV2DefaultLocal reports whether a stored local layout is the pristine v2 grid default: the
@@ -178,6 +215,7 @@ export function sanitize(raw: unknown): DashboardLayout {
   if (obj.version === 2) obj = migrateV2(obj)
   if (obj.version === 3) obj = migrateV3(obj)
   if (obj.version === 4) obj = migrateV4(obj)
+  if (obj.version === 5) obj = migrateV5(obj)
   if (obj.version !== LAYOUT_VERSION) return defaults()
   return {
     version: LAYOUT_VERSION,
@@ -240,6 +278,10 @@ interface DashboardLayoutState {
   setSlot: (mode: LayoutMode, slot: string, widget: string) => void
   /** Exchanges the widgets in two slots — the write behind drag-to-rearrange. */
   swapSlots: (mode: LayoutMode, a: string, b: string) => void
+  /** Splits one custom-grid pane into two, the new pane empty. No-op off 'custom'. */
+  splitLeaf: (mode: LayoutMode, leafSlot: string, dir: 'horizontal' | 'vertical') => void
+  /** Closes one custom-grid pane, its sibling taking the space. No-op off 'custom'. */
+  closeLeaf: (mode: LayoutMode, leafSlot: string) => void
   setBarHeight: (h: number) => void
   resetMode: (mode: LayoutMode) => void
   /** Applies a layout loaded from a User Config. Sanitized like storage. */
@@ -254,10 +296,25 @@ function changePreset(current: ModeLayout, next: PresetId, mode: LayoutMode): Mo
   if (next === 'intel') {
     return { preset: 'intel', slots: { ...DEFAULT_LOCAL_LAYOUT.slots } }
   }
-  const from = presetOrDefault(current.preset, defaultFor(mode).preset)
-  const to = presetOrDefault(next, defaultFor(mode).preset)
-  const carried = from.slots.map((s) => current.slots[s.key]).filter((v): v is string => !!v)
   const fallback = defaultFor(mode).slots
+  // Widgets currently in row slots, in visual order — the source for carrying picks
+  // across the change. rowSlotDefs handles a current custom layout (its grid leaves),
+  // and equals a fixed preset's own slots otherwise, so this preserves the prior
+  // fixed->fixed behaviour while also carrying out of custom.
+  const carried = rowSlotDefs(current)
+    .map((s) => current.slots[s.key])
+    .filter((v): v is string => !!v)
+
+  // Switching INTO custom seeds a grid from those widgets, so the operator starts from
+  // their current layout rather than a blank pane. Empty picks don't seed a pane.
+  if (next === 'custom') {
+    const seed = seedCustomGrid(carried.filter((v) => v !== NO_WIDGET))
+    const slots: SlotMap = { ...seed.slots }
+    for (const s of BAR_SLOTS) slots[s.key] = current.slots[s.key] ?? fallback[s.key] ?? NO_WIDGET
+    return { preset: 'custom', slots, grid: seed.grid }
+  }
+
+  const to = presetOrDefault(next, defaultFor(mode).preset)
   const slots: SlotMap = {}
   to.slots.forEach((s, i) => {
     slots[s.key] = carried[i] ?? fallback[s.key] ?? NO_WIDGET
@@ -296,6 +353,38 @@ export const useDashboardLayoutStore = create<DashboardLayoutState>((set, get) =
       ...current,
       [mode]: { ...current[mode], slots: { ...slots, [a]: slots[b] ?? NO_WIDGET, [b]: slots[a] ?? NO_WIDGET } },
     }
+    persist(layout)
+    set({ layout })
+  },
+
+  splitLeaf: (mode, leafSlot, dir) => {
+    const current = get().layout
+    const ml = current[mode]
+    if (ml.preset !== 'custom' || !ml.grid) return
+    const leaf = freshLeaf()
+    const grid = mapLeaf(ml.grid, leafSlot, (existing) => ({
+      type: 'split',
+      id: newSplitId(),
+      dir,
+      first: existing,
+      second: leaf,
+    }))
+    const slots = { ...ml.slots, [leaf.slot]: NO_WIDGET }
+    const layout = { ...current, [mode]: { ...ml, grid, slots } }
+    persist(layout)
+    set({ layout })
+  },
+
+  closeLeaf: (mode, leafSlot) => {
+    const current = get().layout
+    const ml = current[mode]
+    if (ml.preset !== 'custom' || !ml.grid) return
+    const grid = removeLeaf(ml.grid, leafSlot) ?? defaultCustomGrid()
+    const slots = { ...ml.slots }
+    delete slots[leafSlot]
+    // Collapsing the last pane substitutes a fresh empty one — give it a slot entry.
+    for (const k of gridLeaves(grid)) if (!(k in slots)) slots[k] = NO_WIDGET
+    const layout = { ...current, [mode]: { ...ml, grid, slots } }
     persist(layout)
     set({ layout })
   },

@@ -52,6 +52,9 @@ export default function DashboardLayoutSettings({
   // The Default layout ('intel') is curated and fixed — its slots can't be rearranged. The
   // Layout picker stays enabled so the operator can switch to a customizable preset.
   const locked = preset.id === 'intel'
+  // The Custom layout has no fixed slot list — its panes are arranged on the dashboard
+  // itself (split/close/drag), so this panel shows only the picker, note and Show Chat.
+  const isCustom = preset.id === 'custom'
 
   return (
     <div className="space-y-2">
@@ -118,6 +121,14 @@ export default function DashboardLayoutSettings({
           <div className="border-l-2 border-semantic-warning pl-2.5 py-1 text-[10px] text-content-secondary leading-relaxed">
             The <span className="text-semantic-warning font-semibold">Default</span> layout is
             curated and can&rsquo;t be rearranged. Pick another layout above to customize slots.
+          </div>
+        )}
+
+        {isCustom && (
+          <div className="border-l-2 border-accent-secondary pl-2.5 py-1 text-[10px] text-content-secondary leading-relaxed">
+            The <span className="text-accent-secondary font-semibold">Custom</span> layout is
+            arranged on the dashboard: turn on <span className="font-semibold">Edit layout</span>,
+            then split, fill, drag and close panes to build any grid you like.
           </div>
         )}
 
