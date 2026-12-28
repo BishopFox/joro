@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/BishopFox/joro/internal/proxy"
@@ -25,7 +26,9 @@ func (s *APIServer) handleExecute(w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := proxy.NewHTTPClient("", s.transport)
-	output, err := shell.ExecuteCommand(body.Target, body.Webshell, body.AuthKey, body.Command, client)
+	ctx, cancel := context.WithTimeout(r.Context(), shell.DefaultExecTimeout)
+	defer cancel()
+	output, err := shell.ExecuteCommand(ctx, body.Target, body.Webshell, body.AuthKey, body.Command, client)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]string{
 			"output": "",

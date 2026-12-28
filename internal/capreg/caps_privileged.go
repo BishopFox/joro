@@ -76,7 +76,9 @@ func registerPrivileged(r *capability.Registry, d Deps) {
 					len(args.Command), maxWebshellCommand)
 			}
 			client := proxy.NewHTTPClient("", d.Transport)
-			out, err := shell.ExecuteCommand(args.Target, args.Webshell, args.AuthKey, args.Command, client)
+			execCtx, cancel := context.WithTimeout(ctx, shell.DefaultExecTimeout)
+			defer cancel()
+			out, err := shell.ExecuteCommand(execCtx, args.Target, args.Webshell, args.AuthKey, args.Command, client)
 			capability.RecordChange(ctx, "webshell exec on %s", args.Target)
 			if err != nil {
 				return nil, err

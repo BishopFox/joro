@@ -194,8 +194,23 @@ func (h *Handler) handleWSUpgradeMITM(tlsConn net.Conn, req *http.Request, hostn
 // wsRelay relays WebSocket frames bidirectionally between client and upstream.
 // clientReader is an optional pre-existing bufio.Reader wrapping clientConn (from hijack).
 func (h *Handler) wsRelay(connID, host, urlStr string, clientConn, upstreamConn net.Conn, clientReader *bufio.Reader) {
-	defer clientConn.Close()
-	defer upstreamConn.Close()
+	// Tear both conns down exactly once, triggered by whichever direction ends first. Closing
+	// both unblocks the sibling's ReadFrame, so a half-open connection (a peer that drops without
+	// echoing the close) cannot leave one relayFrames goroutine blocked forever with its socket
+	// still open.
+	var closeOnce sync.Once
+	shutdown := func() {
+		clientConn.Close()
+		upstreamConn.Close()
+	}
+	defer closeOnce.Do(shutdown)
+
+	// Enable TCP keepalive so a peer that vanishes with no FIN, no close frame, and no further
+	// data is eventually detected and its half of the relay unblocked. A read deadline is
+	// deliberately not used: a WebSocket may be legitimately idle for long stretches (server
+	// push), and a deadline would sever a healthy connection.
+	enableTCPKeepAlive(clientConn)
+	enableTCPKeepAlive(upstreamConn)
 
 	var clientR io.Reader = clientConn
 	if clientReader != nil {
@@ -209,16 +224,30 @@ func (h *Handler) wsRelay(connID, host, urlStr string, clientConn, upstreamConn 
 	// client → server
 	go func() {
 		defer wg.Done()
+		defer closeOnce.Do(shutdown)
 		h.relayFrames(connID, host, urlStr, clientR, upstreamConn, "client_to_server", true)
 	}()
 
 	// server → client
 	go func() {
 		defer wg.Done()
+		defer closeOnce.Do(shutdown)
 		h.relayFrames(connID, host, urlStr, upstreamR, clientConn, "server_to_client", false)
 	}()
 
 	wg.Wait()
+}
+
+// enableTCPKeepAlive turns on OS-level TCP keepalive for c, reaching through a *tls.Conn to its
+// underlying socket. It is a best-effort backstop; a conn that is not TCP-backed is left as-is.
+func enableTCPKeepAlive(c net.Conn) {
+	if nc, ok := c.(interface{ NetConn() net.Conn }); ok { // *tls.Conn exposes the raw conn
+		c = nc.NetConn()
+	}
+	if tcp, ok := c.(*net.TCPConn); ok {
+		tcp.SetKeepAlive(true)                   //nolint:errcheck
+		tcp.SetKeepAlivePeriod(30 * time.Second) //nolint:errcheck
+	}
 }
 
 // relayFrames reads frames from src and writes them to dst, capturing messages.

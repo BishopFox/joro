@@ -16,15 +16,25 @@ func NewHTTPClient(proxyURL string, tc *TransportConfig) http.Client {
 		// Clone settings from the TransportConfig but create a new transport
 		// so we can safely set a proxy without mutating the shared one.
 		transport = &http.Transport{
-			ForceAttemptHTTP2: tc.HTTP2(),
-			DisableKeepAlives: !tc.KeepAlive(),
-			TLSClientConfig:   newUpstreamTLSConfig("", nil),
-			DialContext:       tc.SOCKSDialContext(),
+			ForceAttemptHTTP2:   tc.HTTP2(),
+			DisableKeepAlives:   !tc.KeepAlive(),
+			TLSClientConfig:     newUpstreamTLSConfig("", nil),
+			DialContext:         tc.SOCKSDialContext(),
+			TLSHandshakeTimeout: 10 * time.Second,
+			// IdleConnTimeout self-closes a stranded idle keep-alive socket even when a
+			// caller forgets CloseIdleConnections(), without defeating reuse within the
+			// window. ResponseHeaderTimeout is deliberately omitted (unlike buildTransport):
+			// these clients carry web-shell traffic that may legitimately buffer output and
+			// send headers only at the end, and a header timeout would truncate it. Total
+			// duration is bounded per caller instead (the web-shell path uses a context).
+			IdleConnTimeout: 90 * time.Second,
 		}
 	} else {
 		transport = &http.Transport{
-			ForceAttemptHTTP2: true,
-			TLSClientConfig:   newUpstreamTLSConfig("", nil),
+			ForceAttemptHTTP2:   true,
+			TLSClientConfig:     newUpstreamTLSConfig("", nil),
+			TLSHandshakeTimeout: 10 * time.Second,
+			IdleConnTimeout:     90 * time.Second,
 		}
 	}
 
@@ -51,8 +61,12 @@ func NewHTTPClient(proxyURL string, tc *TransportConfig) http.Client {
 // them: the second hop is a destination nothing checked.
 func NewOutboundHTTPClient(tc *TransportConfig, insecure bool) http.Client {
 	transport := &http.Transport{
-		ForceAttemptHTTP2: true,
-		TLSClientConfig:   newOutboundTLSConfig(insecure),
+		ForceAttemptHTTP2:   true,
+		TLSClientConfig:     newOutboundTLSConfig(insecure),
+		TLSHandshakeTimeout: 10 * time.Second,
+		// See NewHTTPClient: IdleConnTimeout backstops a forgotten CloseIdleConnections();
+		// ResponseHeaderTimeout is intentionally not set here.
+		IdleConnTimeout: 90 * time.Second,
 	}
 	if tc != nil {
 		transport.DialContext = tc.SOCKSDialContext()
